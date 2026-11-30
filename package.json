@@ -1,0 +1,64 @@
+{
+  "name": "dsh-teamkit",
+  "version": "0.27.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://gitee.com/linyuan-ai1/dsh-bot.git"
+  },
+  "description": "Bot: rooms and installable team playbooks over DSH native Agent Teams; every bot is a native in-process DSH subagent by default with per-bot context/output/reasoning settings, or can be paired with a discovered local ACP agent; every DSH agent shares one basic-information and user-Q&A bank, and each bot keeps a compacted long-term memory.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**/*.js",
+    "bin/**/*.mjs",
+    "docs/**/*.md",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+    "package.json"
+  ],
+  "bin": {
+    "dsh-context-bank": "./bin/context-bank.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+  },
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.2.3-alpha.2 <0.3.0"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    },
+    "plugin": {
+      "schemaVersion": 1,
+      "category": "ui",
+      "displayName": {
+        "en": "Bots",
+        "zh-CN": "Bot"
+      },
+      "summary": {
+        "en": "Installable team playbooks and rooms over native Agent Teams; bots are native DSH subagents or per-bot ACP agents.",
+        "zh-CN": "在原生 Agent Teams 之上装 Bot 团队模板与房间；每个 bot 默认是进程内 DSH 子 agent，也可单独绑定第三方 ACP agent。"
+      }
+    }
+  }
+}

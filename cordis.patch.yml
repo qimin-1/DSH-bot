@@ -1,0 +1,14 @@
+- insert:
+    - id: teamkit
+      name: dsh-teamkit
+      config:
+        dataDir: ''
+        workspace: ''
+        routeFloor: 0.6
+        routeProvider: ''
+        routeModel: ''
+        sendTimeoutMs: 120000
+        tickMs: 60000
+        routinesEnabled: true
+        hookSecret: ''
+        agentPreset: standard

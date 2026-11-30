@@ -1,0 +1,603 @@
+# Bot (dsh-teamkit)
+
+> Repository: `linyuan-ai1/dsh-bot` on Gitee. The package/plugin id stays
+> `dsh-teamkit` so existing installs, room data and API routes keep working;
+> only the product name is Bot.
+
+Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
+Every bot is an **in-process DSH subagent** (subagent provider `spawn`) by default. Any
+bot can instead be paired with an **external ACP agent** discovered on the same
+machine (Hermes Agent, a ZCode ACP bridge, Deep Agents, or any command that speaks ACP
+over stdio); no third-party CLI is required for the native default, and binding is
+opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
+depth (defaults: 1,000,000 / 110,000 / medium).
+
+**Touch density (0.27.0).** Wide tablets report a desktop-sized viewport, so width-only
+breakpoints never fired. Bot now detects touch capability (`any-pointer: coarse` or
+touch points up to 1600px) and switches to a real compact density: 47px header, 32px
+room tabs, 24px action buttons, 40px member pills, 106px composer with a one-line
+32px input, 195px context cards. Below 730px the room becomes a full-screen sheet with
+a back button; below 600px it uses a two-row header, a horizontally scrolling room
+strip, avatar-only member chips and 19–28px touch controls, so the composer stays
+reachable without horizontal page scroll. Context compaction follows ZCode's
+reserve-based threshold; see “Per-bot run budget” below and
+[`docs/design-references.md`](./docs/design-references.md).
+
+## 0.23 product pass — 60 UI/UX and API improvements
+
+0.23.0 is a deliberate product pass on top of 0.22.0. The full ledger with per-item
+evidence is in [`PRODUCT-0.23.md`](./PRODUCT-0.23.md); all 60 items are implemented.
+
+- **Visual system** — a second design layer (`tk2-*`) on top of the existing tokens:
+  24 extra icons, five button variants (primary/secondary/ghost/danger/icon) with press
+  scale and hover sheen, fields with focus glow and invalid borders, card heads with
+  icon/action slots, badges (`live/ok/warn/err`), empty states with a CTA, four skeleton
+  shapes, and toasts with a 5 s progress bar, an optional action button and a stack cap
+  of four.
+- **Top bar and rooms** — sticky glass header with a gradient edge; the horizontal room
+  strip has edge fades, wheel-to-horizontal scrolling, a hidden scrollbar, collapse to
+  the active room plus a room count, and hover preview cards (title/goal/members). The
+  create menu now covers new task, template/room, add member and work log. Room search
+  expands on focus, shows an `Esc` key hint, remembers the last five filters in
+  `localStorage`, and restores them from a chips popover. The status cluster shows
+  online/running bots, the pending queue and API latency.
+- **Members** — lead crown and warm border, model badge, presence dot, last-active
+  relative time, hover send/settings/reset, member search above 8 bots, and a compact
+  active-ratio ring plus a green/blue native-vs-ACP composition ring in the rail.
+- **Conversation** — icon toolbar with tooltips (copy/reply/resend/pin/task/handoff),
+  local emoji reactions, persisted pins with a top pin bar and jump, same-author
+  grouping, long-message collapse with fade, code blocks with language/line numbers/
+  wrap/copy, Markdown quotes/tables/task lists, `Ctrl/Cmd+F` search with prev/next and
+  hit indices, a new-message divider, jump-to-latest, clickable quote avatars, delivery
+  states and retry.
+- **Composer** — glass card and focus glow, floating tools, seven slash commands, five
+  quick chips, per-room draft persistence with a saved badge, character ring with
+  over-limit shake, send ring and success check morph, target picker with lead star and
+  search, drag-to-resize (52–340 px) and double-click reset.
+- **Live visualization** — a four-phase stepper (route → think → tool → reply), live
+  elapsed/steps/active/token metadata, per-step durations, expandable tool details,
+  per-bot context bars, team pulse, p50/p95/success-rate run analytics, a filterable
+  activity ticker, a task completion ring and a mini burndown.
+- **New APIs** — `/metrics` (per-bot runs, success rate, p50/p95, resets), `/routines`
+  (cron validity + next run), `/health` (seams, ACP, library, event bytes, per-bot
+  context), `/search` (bounded snippets over the full rotated log), `/pin`
+  (GET/POST persisted pins, capped at 50), and `/export?format=md|json|html` with
+  stable filenames. `store.pinMessage/unpinMessage` preserve operator pins across a
+  template re-import; `nextCronRun` handles impossible dates; analytics and search are
+  covered by `test/product.test.mjs`.
+
+## What it adds
+
+DSH already ships the team substrate: `ctx.agentTeams` (durable shared task board),
+`ctx.subagents` (named in-process children), and the agent-preset registry. This plugin
+is a thin kit on top:
+
+- **Team templates** — Markdown with YAML frontmatter (or JSON) describing a room, its
+  bots (name / persona / model), a lead, cron routines and playbooks. Import validates
+  and stores the room; a template never carries credentials or operator addresses.
+- **Rooms** — each room materializes as a root DSH session with Team mode enabled; bots
+  are spawned/resumed as named in-process subagents of that root. The room body's
+  instructions are prepended to every bot turn (fresh or resumed), so editing them
+  applies immediately instead of leaving a child on stale context.
+- **A main bot, always** — every room created through the panel, a template or a tool
+  import carries a lead. The import drawer prepends the catalog's `chief` (“主 Bot”)
+  when the picked roster has none, a template without `lead` falls back to the first
+  bot, and the main bot's prompt states that it may add members with the
+  `member-add` tool. Existing rooms are normalized on load, so an old `rooms.json`
+  gains a lead instead of showing a room nobody owns.
+- **Per-bot model route** — each bot (including the auto-added main bot) can pin
+  `provider` + `model` at creation or later from its avatar. A blank pair inherits the room/session model, a model alone inherits
+  the provider, and a provider without a model is rejected before it reaches DSH.
+  Changing the persona or route clears that bot's stored child so the next turn spawns
+  a fresh child with the new route; a label-only edit keeps the conversation. The
+  picker reads `llm.listProviders()/listModels()` live but accepts a hand-typed model
+  id, because the catalog is advisory.
+- **Per-bot run budget** — `contextWindow` (1,000,000 default), `maxOutputTokens`
+  (110,000 default) and `reasoningEffort` (`off|minimal|low|medium|high|max`, medium
+  default) are stored per bot and editable from the avatar sheet, a template, the
+  `member-add`/`member-config` tools, and `POST /api/teamkit/bot`. Output and effort are
+  passed to DSH's child `agentOptions`; the effort is resolved against
+  `llm.resolveModelInfo` and falls back to the nearest supported level (DeepSeek V4
+  exposes off/low/high/max, so `medium` resolves to `high`, with a visible note).
+  `contextWindow` is a **host-side memory budget**, not a model API field: the plugin
+  estimates the bot's child transcript. It compacts at a ZCode-style threshold —
+  `window − reserve − buffer`, where `reserve = min(maxOutputTokens, max(21K, 8%))` and
+  `buffer = 13K` (both floors scale down for tiny budgets) — and never later than
+  `contextCompactAt` (default 0.9). At that point it folds older exchanges into a
+  durable per-bot summary (keeping the last two exchanges verbatim, with a summary
+  budget scaled to the bot), recycles the child and re-injects that memory
+  (`context-reset` with `compacted:true`, including `threshold/reserve/buffer`). This
+  follows Anthropic's compaction guidance, ZCode's public compact policy and
+  OpenMausBot's context implementation; the design notes live in
+  `docs/design-references.md`. A resumed child receives only the changing tail (room
+  instructions, facts, memory, message) instead of re-sending the protocol and role
+  discipline, which keeps the provider's cached prompt prefix stable. A changed
+  output/effort rebuilds the child; a budget-only change keeps the conversation. The
+  lead may change any member's budget through `member-config`; no other bot can.
+- **Per-role work discipline** — every bot turn carries a compact block adapted from the
+  operator's Skill 1 (C1–C22): common evidence / self-verification / approval /
+  quantified-delivery rules, plus a family block for engineering, ops, data, research,
+  content, growth, design, product, security, business, personal or lead, and optional
+  role extras (QA reproduction, review blocking-only, incident/release/backup rules,
+  architect/tech-lead trade-offs, mobile/platform checks). It is not the whole skill:
+  the personal prediction framework, chat-archive duty and script/tool/product tier
+  gates stay out. Unknown custom bots receive the neutral `general` block. Implemented
+  in `lib/discipline.js`; `botPrompt` injects it every turn for native and ACP bots.
+- **Per-bot external ACP** — a bot's avatar sheet can switch its run mode from
+  `原生子 agent` to `第三方 ACP`. The binding stores a preset, `argv` command, argument
+  list, optional absolute working directory, environment-variable **names**, and the
+  permission policy (`reject` by default / `allow`). The command is spawned directly
+  (never through a shell), the process and ACP session are reused for later turns in
+  that room+bot, and `测试连接` performs an initialize + `session/new` handshake without
+  keeping the process. Changing the command/args/env/权限 or pressing `重置会话` closes
+  the old process; an idle session is evicted after 30 minutes and at most 8 are kept.
+  ACP output streams into the same live work strip (tool calls and permission decisions
+  become steps), replies enter the transcript/archive, and a spawn/exit/protocol failure
+  becomes a visible `send-failed` with a redacted one-line diagnostic. Templates and the
+  `member-add` tool can never carry an ACP command: imported content is untrusted, so
+  only the authenticated bot sheet/API may choose an executable. The sheet's
+  `扫描本机 agent` walks `PATH` plus the usual install directories, lists known ACP
+  adapters with their detected absolute path and version (probed only on an explicit
+  scan, never on page load), and lists other `*acp*` executables as name-only
+  candidates. Picking one fills the command/args/env names; the static presets remain
+  as fallback hints rather than the only choices.
+- **DSH-wide shared context bank** — one bank for **every DSH agent**, not only team
+  bots: normal conversations, the Super Agent and Bot rooms all read the same
+  `$DSH_HOME/context-bank/library.json` (a legacy `teamkit/library.json` is copied once
+  and left intact). Two stores: **基础信息** (durable facts about the user: business,
+  assets, preferences, constraints) and **用户信息库** (answered question/answer pairs).
+  Any agent can use the `context_bank` tool: `facts` / `fact-add` / `fact-update` /
+  `fact-delete` / `search` / `fetch` / `archive` / `stats`; a neutral
+  `/api/context-bank` route exposes the same actions to other plugins. Bot rooms
+  additionally inject the facts selected for a room into every bot turn as a bounded
+  “system announcement · facts” block (6,000 chars); the Q&A archive is deduplicated by
+  room+question, grouped, searchable, paged and deletable. Both stores redact key-shaped
+  strings before persisting, and basic info refuses a clear credential assignment. The
+  archive is presented as history, never current truth.
+- **Routing** — `route` asks the session model for one roster name plus a confidence;
+  below `routeFloor` (default 0.6), an unknown name, or an unparsable answer all fall
+  back to the lead. Routing never invents a member.
+- **Routines** — 5-field cron with overlap-skip: a tick arriving while the previous run
+  is in flight is skipped, not queued.
+- **Webhook** — optional loopback-only `POST /api/teamkit/hook/<secret>` posts a message
+  into a room (disabled unless `hookSecret` is set).
+- **Task board** — the native Agent Teams board (`agentTeams.listTasks/createTask/
+  updateTask`) is exposed as a room view: list, create, claim, complete, reopen, with
+  compare-and-set revisions. Task deletion is not exposed by this plugin; destructive
+  board maintenance stays with the native board.
+- **Events** — every import/route/send/reply/routine/task change appends NDJSON to
+  `<dataDir>/events.jsonl` and emits `teamkit/event`, so an orchestrator (e.g. the
+  Super-agent butler) can react without merging code. Reads take the last 512 KiB,
+  and the file rotates to `events.jsonl.1` at 5 MiB, so a long-lived room never makes
+  the panel parse a whole log.
+
+## Panel
+
+A page in the main column plus a row in the sidebar's More menu:
+
+- **Top bar** — the brand block keeps the room/member counts; the room list moved out
+  of the left rail and became a horizontal tab strip in the same header, so switching
+  rooms costs no vertical workspace. The left chevron collapses the strip to the active
+  tab (remembered for the session). The filter field, `导入模板` and the far-right
+  `刷新` keep their previous relative order; the import drawer still opens over the
+  page.
+- **Workspace** — the room display title + `主 Bot · <label>` line, member cards, a
+  library button and an add-member button in the header, delete behind an inline
+  confirm, and two tabs:
+  - *动态*: a conversation — your message on the right, the bot's answer on the left
+    with avatar, routing decisions as centered chips, system changes as muted rows,
+    and date separators. Type `@` to pick a teammate inline (↑/↓, Enter/Tab, Esc;
+    Chinese labels with spaces work), or hover a message and choose 回复 to quote it;
+    the quote travels into the bot prompt, the transcript and the Markdown export.
+    Enter sends, Shift+Enter breaks the line, IME composition is respected; the view
+    follows the bottom only when already near it.
+  - *实时工作条*: while a turn runs, a live strip above the composer names the bot,
+    shows its stage (思考 / 工具 / 回复), elapsed seconds and an animated progress bar,
+    and lists the last tool calls as steps — `✓` done, `●` running, `✕` failed. An
+    auto-routed send first shows a routing row (`分析消息与成员能力` →
+    `已选择 <label>（<confidence>%）`, or `回退给 …`); it is a separate row, not a
+    fake teammate. Steps come from DSH session events (`turn/start`, `tool/call`,
+    `tool/result`, `assistant/message`, `turn/end`), are redacted server-side and
+    are memory-only: they disappear ~12 s after the turn instead of entering the
+    transcript. The working member's card also pulses, so the indication stays
+    visible when the conversation is scrolled up. Sends are detached: the
+    composer unlocks as soon as the target is resolved, so a second bot can be
+    given work while the first is still running and both rows stay live.
+  - *任务板*: the native shared board as a 待认领 / 进行中 / 已完成 kanban, with
+    claim+complete and reopen over compare-and-set revisions.
+- **Member cards** — clicking the avatar opens that bot's settings (label, persona,
+  context window, max output, reasoning depth, run mode, provider/model for native,
+  ACP command/env names/permission for external, a “reset conversation” action when a
+  child or ACP session exists); clicking the body picks it as the send target. The
+  native section shows the three run fields with the 1,000,000 / 110,000 / 中 defaults,
+  validates their ranges, and notes when the requested effort is not offered by the
+  selected model. In ACP mode a `扫描本机 agent` row lists what was actually found on
+  the host, with a warning for shell-wrapper `.cmd` files. The card shows
+  `跟随房间模型`, `provider / model`, or `ACP · <preset>` plus an `ACP` badge; the lead
+  carries a `主 Bot` badge (suppressed when the label itself is “主 Bot”, so it never
+  reads “主 Bot 主 Bot”). The sheet's `测试连接` starts and immediately closes an ACP
+  session so a mistyped command fails before a real turn.
+- **Add member** — the header's add button opens the catalog drawer with search,
+  category chips and multi-select over the 135-bot roster, excluding members already
+  in the room; added members can pin a model by opening their avatar. The room lead
+  can do the same through `member-add`, so the main bot really can grow its own team.
+- **Information library** — the header's library button opens a two-tab drawer:
+  *基础信息* creates/edits/deletes shared fact cards, chooses a category, and checks
+  which cards are injected into this room; *用户信息库* searches archived Q&A, filters
+  by room, shows per-room counts, pages 50 at a time, warns that history is not
+  current truth, and deletes a pair after a two-click confirm. A per-turn “system
+  announcement” block carries the selected facts; the archive is written only after a
+  successful reply, so a failed/empty turn does not become a fake memory.
+- **Context rail (collapsible)** — on wide panels the feed is a two-column layout: chat
+  and composer in the main column, and a 320px rail with room facts (lead, members,
+  session id with a copy button, deliveries), a task-progress bar with per-status
+  counts and up to three open tasks, a **运行** card (last eight runs: sparkline,
+  success rate, average duration, tool-step total, link to 工作记录), and the last four
+  events. The work header's right chevron collapses/expands the rail (the chat takes
+  the full width when collapsed), so the split is now an explicit operator choice
+  instead of only a breakpoint. Below a 1080px panel the rail is still hidden by the
+  container query (chat would fall under 440px); headers and the kanban stay full-width
+  at every size.
+- **History and export** — the transcript pages backwards through the room log while
+  older records remain (`加载更早的消息`, scroll position preserved), and the header's
+  download button writes the room as Markdown (rotated `.1` generation first, then the
+  live log: metadata, room instructions, quoted messages, route decisions, system
+  rows). The same action is in the command palette. A history button next to it opens
+  **工作记录**: each finished turn/routing step is one expandable row with member,
+  status, duration, step count and the redacted step labels, newest first.
+- **Density** — cozy/compact spacing for the top bar, bubbles, member cards, task cards,
+  composer and kanban, persisted in localStorage.
+- **Keyboard** — `Ctrl/⌘+K` command palette, `/` focuses the composer, `?` opens a
+  shortcut sheet (also in the footer and palette), `Esc` closes overlays/reply, Enter
+  sends and Shift+Enter breaks the line.
+- **First-load skeleton** — the room strip/work geometry renders as placeholders until
+  rooms resolve, so no empty frame or “no rooms” flash appears first.
+- **Bot library** — the import drawer has a 135-bot roster across 11 categories
+  (engineering, ops, data, research, content, growth/marketing, design, product,
+  security, business, personal). Search, filter, pick from the library; a room accepts
+  up to 200 bots and the counter warns above 20, where the router prompt keeps names
+  but drops personas (the peer roster's full-line cut-off). The first pick is the lead
+  and 生成模板 writes a normal validated template for review before install. Bots have
+  a Chinese `label` for every panel surface while the internal `name` stays an ASCII
+  slug for DSH's agent grammar. The drawer opens with the first starter already
+  filled, so it never presents a blank editor. Seven starters cover ops, research,
+  content, an engineering squad, a growth/SEO desk, competitor watch and video
+  repurposing.
+- **Playbooks** — when a room was imported with playbooks, a book button in the
+  header opens 流程: numbered steps plus `交给 <lead>`. Running one sends a bounded
+  structured prompt to the lead (step list, per-step reporting, human-confirmation
+  boundary); delivery is detached and the live strip opens immediately. Rooms
+  without playbooks do not show the button.
+- **Seam footer** — live dots for llm / subagents / agentTeams / sessionController /
+  workspaceRegistry.
+
+The event log keeps the message and reply text (`send.message`, `reply.text`) so the
+conversation survives reloads; it stays local in `<dataDir>/events.jsonl`. A finished
+turn also appends one `work-run` row (bot, duration, status, redacted step labels,
+never full arguments), which powers 工作记录 but is skipped by the conversation and
+the Markdown export.
+
+Styling uses only DSH semantic tokens (`--dsw-alias-*`, `--dsw-radius-*`,
+`--dsw-elevation-*`, `--dsw-font-family`), so light/dark follow the app theme with no
+local palette; narrow containers wrap the top bar and its room strip instead of
+stacking a side rail. No component
+library, no hardcoded palette, hover only under `(hover: hover)`, and reduced-motion
+turns off transitions and every animation. Buttons carry icons, a soft gradient,
+a hover sheen, a 1px lift and a press scale; room/member/template/bot/task cards lift
+and warm their border on hover; room switches and the live strip animate in; the
+send button grows a pulsing ring while sending; search, line inputs and the template
+editor get an inset shadow and a 3px focus glow; the active tab pill is tinted and
+lifted; the empty-state orb floats with a slow ring.
+
+Approvals are **not** reimplemented: native bots run under DSH's normal permission/
+approval subsystems, and destructive room removal requires an explicit confirm. An
+external ACP agent runs in its own process; its `session/request_permission` calls are
+answered by the binding's policy (default `reject`), not by DSH's approval UI. Bind a
+command you trust, keep the default, and use `allow` only for an agent whose tool work
+you have reviewed.
+
+## Install
+
+Copy the directory into the profile's `plugins/` and add the bundle row, or link it:
+
+```json
+"dsh-teamkit": "link:/path/to/dsh-teamkit"
+```
+
+and add `dsh-teamkit` to `dsh.profile.bundles`. The bundled `cordis.patch.yml` inserts the
+plugin with defaults. `agentPreset` (default `standard`) is applied when a room's root
+session is created — set it to `''` to inherit the host default. Requires DSH
+`>=0.2.3-alpha.2` (native Agent Teams + in-process subagents). The ACP client uses
+only Node built-ins (`node:child_process`, no SDK dependency); the external agent is a
+separate program that must be installed and authenticated by the host's service user.
+
+## Template shape
+
+```markdown
+---
+name: ops-room
+title: 运维值班
+goal: 接收告警、定位变更、按回滚方案处置
+lead: chief
+bots:
+  - name: chief
+    label: 值班协调
+    persona: You coordinate the room and delegate.
+    provider: x
+    model: deepseek-v4.1-flash-1017
+    contextWindow: 1000000
+    maxOutputTokens: 110000
+    reasoningEffort: medium
+  - name: reviewer
+    persona: You review diffs and flag risk.
+    model: deepseek-chat
+    contextWindow: 500000
+    maxOutputTokens: 64000
+    reasoningEffort: high
+routines:
+  - cron: "*/30 * * * *"
+    prompt: summarize open work
+playbooks:
+  - name: incident
+    steps:
+      - triage
+      - assign
+---
+Room instructions live in the Markdown body.
+```
+
+Names are 1–32 lower-case letters/digits/hyphens starting with a letter; `lead` is
+reserved. `label` is the optional human-facing name (Chinese is fine, ≤24 chars) and
+never replaces `name` in the native catalog. `title` (≤80) is the display name and
+`goal` (≤300) is shown in the workspace/export; both default from `name`/blank. A bot's
+`provider` + `model` are optional: both blank inherit the room route, a model alone
+inherits the provider, and a provider without a model is invalid. `contextWindow`
+(1,000–10,000,000, default 1,000,000), `maxOutputTokens` (256–1,000,000, default
+110,000) and `reasoningEffort` (`off|minimal|low|medium|high|max`, default `medium`)
+are optional per-bot run settings; out-of-range values reject the template instead of
+being silently clamped. The lead must be one
+of the bots (a missing lead falls back to the first bot). Only the YAML subset above
+is accepted (scalar maps, lists, lists of maps); anchors/flow collections are rejected.
+Templates are always imported as **native** bots; any `agent`/`acp` keys in a file are
+ignored. Re-importing the same room name preserves an operator-set ACP binding on the
+matching bot instead of silently unbinding it.
+
+## Tool
+
+`teamkit` with `action`: `import`, `list`, `catalog`, `route`, `send`, `member-add`,
+`member-config`, `basic-info`, `basic-info-set`, `archive-search`, `archive-fetch`,
+`tasks`, `task-create`, `task-update`, `remove`. `send` without `bot` uses the router;
+`catalog` returns the 135-bot roster plus `mainBot`; `member-add` takes `bot` (catalog
+slug or a custom slug with `persona`) plus optional
+`label`/`provider`/`model`/`contextWindow`/`maxOutputTokens`/`reasoningEffort`, or a
+`bots` array for several members, and rejects duplicates/reserved names;
+`member-config` is lead-only (the calling session must be the lead's child) and patches
+another member's `contextWindow`/`maxOutputTokens`/`reasoningEffort`; `basic-info` lists
+facts and a room's selection; `basic-info-set` takes `ids`; `archive-search`/`archive-fetch`
+take `q`/`room`/`offset`/`limit`; `task-update` takes `taskId`, `revision` and `op`
+(claim / release / complete / reopen); `remove` requires `confirm: true`. `send` works
+for both native and ACP-bound bots; `member-add` always creates a native bot, because
+choosing an executable is an operator action and not a tool capability.
+
+`context_bank` is a separate tool available to every DSH session whose host exposes
+plugin tools — not only team bots — with `action`: `stats`, `facts`, `fact-add`,
+`fact-update`, `fact-delete`, `search`, `fetch`, `archive`. It points at the shared
+`$DSH_HOME/context-bank/library.json`
+(override with `contextBankDir`); `archive` defaults to room `dsh` / “DSH 全局对话” and
+`fact-delete` requires `confirm: true`. A normal chat or the Super Agent can therefore
+read and grow the same 基础信息 / 用户信息库 without creating a Bot room.
+
+An agent whose host exposes a curated tool list (the Super Agent main Session exposes
+its `orchestrator_*` tools plus bash/job/file tools, not plugin tools) reaches the same
+store through `bin/context-bank.mjs`, which uses the identical action layer and file:
+
+```bash
+node /path/to/dsh-teamkit/bin/context-bank.mjs --action stats
+node .../bin/context-bank.mjs --action facts --q 业务
+node .../bin/context-bank.mjs --action archive --question "..." --answer "..."
+```
+
+It prints the same JSON as the tool and exits non-zero when `ok` is false. This is the
+bridge for shell-only agents; it is not a second store.
+
+## Routes
+
+`GET /api/teamkit/rooms`, `GET /api/teamkit/catalog`, `GET /api/teamkit/models`,
+`GET /api/teamkit/agents`, `POST /api/teamkit/agents/scan`, `GET|POST /api/teamkit/model`,
+`GET /api/teamkit/status`, `GET /api/teamkit/work?room=`,
+`POST /api/teamkit/import`, `POST /api/teamkit/preview`,
+`POST /api/teamkit/room`, `POST /api/teamkit/bot`, `POST /api/teamkit/acp/test`,
+`POST /api/teamkit/member`,
+`GET|POST /api/teamkit/basic-info`, `GET|POST /api/teamkit/archive`,
+`POST /api/teamkit/send`, `POST /api/teamkit/remove`, `GET /api/teamkit/events`,
+`GET /api/teamkit/export?format=md|json|html`, `GET /api/teamkit/metrics`,
+`GET /api/teamkit/routines`, `GET /api/teamkit/health`,
+`GET /api/teamkit/search?room=&q=`, `GET|POST /api/teamkit/pin`,
+`GET /api/teamkit/tasks`, `POST /api/teamkit/task`,
+`POST /api/teamkit/task/update`, `GET|POST /api/context-bank`, and the optional
+loopback hook. All routes sit behind the host's session auth.
+
+`/events` takes `room` and `limit`; adding `offset` pages backwards from the newest
+record and returns `{events, total, hasMore, start}`. The default page is 50 and the
+hard cap is 200. The next page can pass `before=<start>` (an index cursor), which stays
+correct when events are appended between polls; without either parameter it keeps the
+latest-tail shape. `/export?room=` returns `text/markdown` as an attachment;
+`format=json` returns `dsh-teamkit/transcript@1` and `format=html` a self-contained,
+escaped printable page, each with a `teamkit-<room>-<date>.<ext>` filename. `/metrics`
+aggregates every bot run (success rate, p50/p95, tool steps, resets/sends/replies) over
+the full rotated log; `/routines` adds `nextRun` and `valid`; `/health` reports seams,
+ACP sessions, library counts, event bytes, context resets and per-bot context ratios;
+`/search?q=` returns bounded snippets and conversation keys; `/pin` persists at most 50
+operator pins per room and is idempotent by message key. `/status` includes the plugin
+`version` and the live seam booleans. `/send` accepts
+`{ room, bot?, message, replyTo?, detached? }`; `replyTo` is `{ bot, text }`
+(quoted context, bounded to 1,000 chars). `detached: true` returns once the target
+is resolved and lets the turn run under the 5-minute budget, so the panel can
+dispatch to another bot immediately; a late failure appears as a `send-failed`
+event. `/send` and the tool's `send`/`route` actions accept at most 20,000
+characters per message. A spawned child that returns no text, `stopReason: error` or a
+diagnostic is reported as `send-failed` (with the bot's `provider/model` when pinned)
+and its stored child id is cleared, so the next send starts fresh instead of resuming
+a dead session.
+
+`/bot` accepts `{ room, bot, label?, persona?, provider?, model?, contextWindow?,
+maxOutputTokens?, reasoningEffort?, agent?, acp?, reset? }`; a persona
+or route change, an output/effort change, a run-mode/binding change, or `reset: true`
+clears that bot's child, closes its ACP process, and returns `{ ok, room, bot, reset }`.
+A budget-only change keeps the child. A provider without a
+model is rejected. `agent` is `native` or `acp`; `acp` is
+`{ preset?, command, args?, cwd?, env?, permission? }`, where `env` is an array of
+variable **names** (values are read from the host environment, never stored),
+`cwd` must be absolute, and `permission` defaults to `reject`. `/api/teamkit/agents`
+returns the built-in presets, the live session count, and a cached/passive `discovered`
+list of executables already found on the host; `POST /api/teamkit/agents/scan`
+re-walks `PATH` and the common install directories and probes `--version` only for known
+adapter names. `/api/teamkit/model?provider=&model=` reads
+`llm.resolveModelInfo` and returns `contextWindow`, `maxOutputTokens`,
+`reasoningEfforts` and the default effort, or a generic failure. `/api/teamkit/acp/test`
+takes `{ acp }` and performs only the initialize +
+`session/new` handshake. `/member` accepts
+`{ room, bots: [{ bot|name, label?, persona?, provider?, model? }] }` (or one `bot`);
+`/room` accepts `{ room, instructions?, title?, goal? }`. `/basic-info` GET takes an
+optional `room`; POST uses `op: 'add' | 'update' | 'delete' | 'select'` with
+`id`/`title`/`content`/`category`/`ids`, and `delete` requires `confirm: true`.
+`/archive` GET takes `q`/`room`/`offset`/`limit` (50 default, 200 hard cap); POST uses
+`{ op: 'delete', id, confirm: true }`. `/models` live-lists `llm.listProviders()` and
+each provider's `listModels()` in parallel with a bounded timeout and generic failure
+text — an unavailable catalog never blocks a hand-typed model id.
+
+### Context library bounds (plugin guards)
+
+| Knob | Value | Why |
+|---|---|---|
+| Basic-info entries | 500 | Keeps a shared fact store browsable; newest-first list |
+| Basic title / content / category | 80 / 4,000 / 32 chars | Card-sized facts, not documents |
+| Injected basic-info block | 6,000 chars per turn | Bounded prompt cost; truncated with `…` |
+| Archived Q&A pairs | 10,000 | Enough history for search without unbounded growth |
+| Q&A question / answer | 20,000 chars each | Same ceiling as a room message |
+| Archive page / hard cap | 50 / 200 | Same page shape as the transcript |
+| Model catalog wait | 5 s | One parallel round-trip, so opening the picker stays snappy |
+| Context budget | 1,000–10,000,000 (default 1,000,000) | 1M matches the live DeepSeek V4 catalog; the lower bound avoids a child recycled every turn |
+| Max output tokens | 256–1,000,000 (default 110,000) | Above 110k is for long deliverables; clamped to the model's own `maxOutputTokens` at send time |
+| Reasoning effort | `off`, `minimal`, `low`, `medium`, `high`, `max` (default medium) | Resolved against the model catalog; nearest supported level is used and disclosed |
+| Context compact point | ZCode-style threshold, capped at 90% | `min(window − reserve − buffer, window × contextCompactAt)`; reserve keeps room for the next output and buffer for prompt overhead, so a long reply is never cut off by compaction |
+| ACP command / argument | 500 / 1,000 chars, ≤32 args | argv is stored in one room record; no shell means no need for a command string |
+| ACP inherited env names | 16 | Values stay in the host env; only names are persisted |
+| ACP live sessions | 8, idle 30 min | Bounds orphaned agent processes and memory |
+| ACP output | 200,000 chars | Streaming guard before the transcript's 20,000-char reply cut |
+| ACP handshake test | 3–30 s (15 s default) | Long enough for a cold CLI start, short enough for a panel click |
+
+## Parameter provenance
+
+These values are compared against the peer implementation
+([OpenMausBot](https://github.com/milind-soni/OpenMausBot), the open-source Grok Bot
+alternative) and public design systems, rather than picked by feel:
+
+| Knob | Value | Evidence |
+|---|---|---|
+| Room bot ceiling | 200 | OpenMausBot `BOT_LIBRARY_MAX = 200`; team catalog rejects `members > 200` |
+| Router full-line cut-off / warning | 20 | OpenMausBot `ROSTER_FULL_MAX = 20` (names for all, personas for the first 20) |
+| Message length | 20,000 chars | OpenMausBot `BOT_API_MAX_MESSAGE_CHARS = 20,000` |
+| Page size / hard cap | 50 / 200 | OpenMausBot `DEFAULT_PAGE = 50`, `MESSAGE_PAGE_MAX = 200` |
+| Spawn turn timeout | 5 min | OpenMausBot `DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5` |
+| Toast duration | 5 s | OpenMausBot `NoticeCard` 5 s, `ShareBotButton` 6 s |
+| Context rail width | 320 px | OpenMausBot side panels are designed at 320 px beside a 440 px chat |
+| Narrow layout | 768 px | Tailwind `md` breakpoint (768 px), used by the peer phone layout |
+| Rail hide threshold | 1080 px panel | 252 px room rail + 48 px padding + 18 px gap + 320 px rail + 442 px chat; the peer's 1040 px includes its own 280 px sidebar, so the plugin threshold must include the room rail |
+| Router persona / instruction cap | 200 / 4,000 chars | OpenMausBot `ROSTER_ABOUT_MAX = 200`, `ABOUT_ME_MAX = 4,000` |
+| Event page clamp | 200 | OpenMausBot `MESSAGE_PAGE_MAX = 200` |
+| Route floor | 0.6, configurable | No universal similarity cut-off: semantic-router v1 ships calibrated confidence; a weak pick falls back to the lead |
+
+### Bot roster provenance
+
+The roster was checked against the peer's **public team library** (72 catalog
+entries, 121 bots when departments/teams are expanded; 54 single bots, 10
+departments, 8 curated teams) and the role decks of two widely used multi-agent
+frameworks:
+
+- OpenMausBot curated teams expose **Tech Lead, Backend, Frontend, QA**;
+  **SEO Strategist, Keyword Researcher, Technical SEO Auditor, Content Editor**;
+  **Growth/Creative/Distribution leads**; **Competitive Researcher, Strategy
+  Analyst**; **Sales Operations Analyst, Follow-up Writer**; **Producer, Clip
+  Editor, Motion & Brand Finisher**.
+- MetaGPT names **product manager, architect, project manager, engineer**;
+  ChatDev names **CEO, CTO, programmer, reviewer, tester, designer**.
+
+Changes made from that comparison: added `architect` and `tech-lead` to
+engineering; added the **市场与增长** category (`growth-lead`, `seo-strategist`,
+`keyword-research`, `technical-seo`, `distribution`, `paid-ads`, `lifecycle`,
+`community`, `sales-ops`, `outbound`, `publisher`, `conversion`); added
+`video-editor`; renamed overlapping roles (`产品增长`, `搜索内容编辑`,
+`客户关系`, `商务合作`). Every persona now states the job **and** a hard boundary
+(“never invent”, “verify before claiming”, “human approval for destructive
+actions”), matching the peer's persona pattern; the catalog is 135 bots / 11
+categories, audited by a test that checks uniqueness, slugs, category coverage,
+role presence and the boundary sentence.
+
+The task dependency input keeps a defensive 50-id cap and scrolls its chips; that is a
+plugin input guard, not a peer-derived product limit.
+
+## Limits / next
+
+- Personas are carried by the spawn prompt and model override. Tool-subset presets per
+  bot would need a managed profile patch (the preset registry refuses runtime writes);
+  that is a deliberate v2, not a silent gap.
+- The model catalog is advisory, not a guarantee: DSH can list a provider/model whose
+  upstream credential or route still fails. The failure is surfaced with the pinned
+  route and the child is cleared; pick another id or clear the route.
+- The user-information library is deterministic substring search over room/question/
+  answer, not embeddings or semantic recall. That keeps the plugin dependency-free and
+  the archive inspectable; a room's prompt gets only counts plus an instruction to
+  query, never the whole archive.
+- Basic-info selection is stored per room; deleting a library entry leaves an id that
+  simply resolves to nothing, so a stale selection never breaks a turn.
+- `sendTimeoutMs` (default 5 minutes) bounds a **spawned** turn end to end (the signal
+  stays attached to the Activation). For a **resumed** bot it bounds inbox acceptance
+  only: DSH runs the resumed turn in the child session and the answer arrives later as
+  a `reply` event.
+- **ACP needs a real agent on the same machine and a working login for the host's
+  service user.** Hermes Agent (`hermes acp`) and the other presets are commands, not
+  bundled runtimes. If DSH runs as a service user that differs from the one holding
+  the agent's credentials, that user's `$HOME` must carry the provider credentials and
+  usable quota (or the binding must name the env variables that do); another user's
+  protected home is not readable. The preset only supplies the argv; `测试连接` and
+  `send-failed` show the actual handshake/exit diagnostic.
+- An ACP process/session is **process-local**: it is reused across turns and closed on
+  binding change, reset, room removal, idle eviction or plugin unload, but a DSH
+  restart starts a fresh ACP session. Resume/load is agent-specific and is not assumed.
+  The client speaks ACP v1 (`initialize`, `session/new`, `session/prompt`,
+  `session/cancel`, `session/request_permission`) and streams
+  `agent_message_chunk`/`tool_call` updates; an agent that requires a different
+  extension handshake fails visibly rather than being silently downgraded.
+- **Per-bot context is a host budget, not a model field.** DSH exposes
+  `contextWindow` as model-catalog metadata; the subagent `agentOptions` shape accepts
+  `provider/model/reasoningEffort/maxTokens` but not a context override. The plugin
+  therefore estimates the child transcript from the room's own send/reply records. It
+  compacts at the earlier of the ZCode-style threshold (window − output reserve − 13K
+  buffer) and the `contextCompactAt` ceiling (default 0.9), folds older exchanges into a
+  bounded, per-bot-sized summary, keeps the last two exchanges, starts a fresh child and
+  re-injects the memory block, emitting `context-reset` (used/budget/threshold/reserve/
+  buffer, folded/kept) first. The same policy applies at the 40-exchange memory cap. A
+  resumed child is sent only the changing tail, so the prefix cache survives between
+  turns; a new child or compacted child receives the full protocol again. This is the
+  same compaction pattern used by Anthropic's long-running agents, ZCode's public
+  compact policy and OpenMausBot; it cannot make an upstream model accept more than its
+  real window, and the estimate is character-based (not tokenizer-exact).
+- **Effort fallback is disclosed, not hidden.** The live DeepSeek V4 family offers
+  off/low/high/max, so the product default `medium` is sent as `high`; the sheet and the
+  send's `runDetail` say so. Picking a model without reasoning support sends no effort
+  and reports `effortUnverified`.
+- ACP tool permissions default to **reject** (`session/request_permission` gets
+  `cancelled`); `allow` selects an `allow_once`/`allow_always` option when the agent
+  offers one. There is no per-tool allowlist in v0.22; bind a trusted agent and keep
+  `reject` unless the work genuinely needs tool execution.
+- On Windows the no-shell spawn cannot execute an npm `.cmd` shim directly; point
+  `command` at the real executable (`.exe`) or a native wrapper. On POSIX the preset
+  command works as installed. This is a deliberate trade for never interpolating
+  message text into a shell.
+- The plugin degrades gracefully: without `sessionController`/`subagents` the store,
+  importer, router and panel still work and `status` reports the missing seam. ACP
+  delivery itself is independent of those seams.
+- A corrupt `rooms.json` is never overwritten: at startup it is moved to
+  `rooms.json.corrupt-<ts>` and the store starts empty; a corrupting external edit
+  during a run keeps the last good in-memory rooms and the next write repairs the file.

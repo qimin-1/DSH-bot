@@ -1,0 +1,965 @@
+# Changelog
+
+## 0.27.0 — 2026-11-30
+
+Real touch density for wide tablets and phones, and the product name becomes **Bot**.
+
+- **Touch detection, not just width.** A 1366–1600px tablet reports a desktop-sized
+  container, so the 0.26 width queries never fired. The root now gets `tk-touch` when
+  `(any-pointer: coarse)` matches or touch points exist at ≤1600px; the 1600px guard
+  keeps a touch-enabled desktop monitor on the roomy layout.
+- **Density is actually reduced.** Measured at 1568×1063: header 66→47px, room tab
+  40→32px, action buttons 30→24–26px, member card 64→40px (avatar+name only), composer
+  160→106px, input 52→32px (one row), quick chip 23→18px, context rail 320→280px,
+  context card 281→195px (pulse/extra badges hidden), footer 39→27px. Phone composer
+  126→105px with a 34px input and 28px send button.
+- **Brand is now Bot.** Header eyebrow/title `BOTS` / `Bot`, menu item `Bot 团队协作`,
+  sidebar action `Bot`, plugin display name `Bots` / `Bot`, export title `Bot 对话`.
+  Internal package/room names stay `dsh-teamkit` and “room” so existing installs and
+  data keep working.
+- **Tests.** Export assertion follows the new `Bot 对话` title; a static client-surface
+  guard checks the touch selector/name, and the full suite is 84/84.
+
+## 0.26.0 — 2026-11-30
+
+Phone/tablet adaptation for the team-room UI, plus ZCode's public context-compaction
+and prompt-caching ideas adapted to per-bot budgets.
+
+- **Phones get a full-screen room, not a squeezed desktop panel.** The host hides the
+  main panel below 730px, so `.tk-root` becomes `position:fixed; inset:0; 100vw ×
+  100dvh` at that width, with a back button in the brand row that calls
+  `ctx.layout.selectPanel(null)`. Body-level horizontal overflow is gone at 390×844.
+- **Two-row mobile header.** Room tabs move to a full-width horizontally scrolling
+  strip, the room title/actions row wraps, and the action bar scrolls as one row
+  instead of wrapping into a tall stack. Member chips collapse to avatar + name in a
+  single scrolling row; gauges/roles/crown are hidden on phones.
+- **Compact touch sizing.** At ≤768px the segmented controls are 26px, tool/icon
+  buttons 28px; at ≤600px they are 24px, quick chips 21px, member avatars 26px, send
+  32px, composer 12.5px text. The composer tool row is hidden on phones and
+  keyboard hints/footer seams are removed, so the input stays reachable without
+  scrolling. Tablet widths keep the desktop structure but use the 768px sizing.
+- **ZCode-style compact threshold.** New `lib/context-policy.js`:
+  `reserve = min(maxOutputTokens, max(21K, 8% of window))`, `buffer = 13K`,
+  `threshold = min(window − reserve − buffer, window × contextCompactAt)`. The 21K/13K
+  floors scale down for tiny bots (1,600/256 → 1,216). `contextCompactAt` now defaults
+  to 0.9 and clamps 0.5–0.98. `context-reset` reports
+  `threshold/reserve/buffer/zcodeThreshold`.
+- **Per-bot summary budget.** The durable summary is capped at
+  `min(contextSummaryChars, 25% of window, 50% of maxOutputTokens)` with a 400-char
+  floor instead of always 6,000; `ContextMemory.compact/promptBlock/remember` accept
+  the budget, so both threshold compaction and the 40-exchange overflow fold stay
+  inside the bot's budget.
+- **Stable prompt prefix for provider caching.** A resumed child receives only the
+  changing tail (room instructions, facts, memory, quote, message); protocol and role
+  discipline are sent once when the child is created and again after compaction or a
+  fresh child. This follows ZCode's frozen prompt snapshot instead of rewriting the
+  prefix every turn.
+- **Tests.** New `test/context-policy.test.mjs` (7 cases) covers the 1M/110K and
+  200K/32K thresholds, tiny-window scaling, ratio ceilings, summary budget, the
+  overflow fold, and the `ContextMemory` option plumbing; `discipline.test.mjs` adds
+  a resume-prefix case. Full suite 82/82.
+
+## 0.25.0 — 2026-11-30
+
+Per-role work discipline distilled from the user's Skill 1 (C1–C22), and a written
+record of what was deliberately not adopted.
+
+- **One discipline block per role family, not the whole skill.** `lib/discipline.js`
+  has a 9-line common block (answer first, restate before acting, separate fact from
+  assumption, no “done” without self-verification, approval for external/destructive
+  actions, quantified delivery, better-option disclosure, jargon/memory lookup,
+  self-decided list) plus family blocks:
+  `general / eng / ops / data / research / content / growth / design / product /
+  security / biz / personal / lead`. Twenty roles get an extra block (`qa`, `review`,
+  `incident`, `release`, `backup`, `sre`, `oncall`, `architect`, `tech-lead`,
+  `frontend`, `mobile`, `android`, `ios`, `database`, `api`, `security`, `secops`,
+  `analyst`, …). `botPrompt` injects the selected block every turn for native and ACP
+  bots; unknown custom bots get the neutral `general` block, never a random role's
+  rules.
+- **Explicitly not the full skill.** The per-turn user-framework prediction, chat
+  archive duty, script/tool/product tier gates and personal framework data stay in
+  the skill, because they are either personal, one-off-task rules, or too heavy for
+  every bot turn. The mapping and the reasons are in `docs/design-references.md`
+  (“Not adopted, and why”).
+- **Tests.** New `test/discipline.test.mjs` (4 cases) checks every catalog category
+  gets a bounded block, engineering vs content blocks really differ, QA/review/lead
+  extras are present, and unknown bots get the neutral block. Full suite 74/74.
+
+## 0.24.0 — 2026-11-30
+
+DSH-wide shared knowledge, a real per-bot long-term memory, and route/compaction
+observability. Context design follows public agent-engineering sources, not DSH internals;
+see `docs/design-references.md`.
+
+- **Shared context bank for every DSH agent.** 基础信息 and 用户信息库 moved out of the
+  team plugin into one bank at `$DSH_HOME/context-bank/library.json` (override with
+  `contextBankDir`). A legacy `teamkit/library.json` is copied once and left intact.
+  New `context_bank` tool (`stats` / `facts` / `fact-add` / `fact-update` /
+  `fact-delete` / `search` / `fetch` / `archive`) and a neutral
+  `GET|POST /api/context-bank` route let normal conversations use the same facts and
+  Q&A archive without a Team Room; `bin/context-bank.mjs` gives shell-only agents such
+  as the Super Agent main Session the identical action layer over the same file. Team
+  rooms keep selecting facts for automatic injection; `archive` defaults to room `dsh`.
+- **Per-bot long-term memory.** At 80% of a bot's `contextWindow` (configurable via
+  `contextCompactAt`, clamped 0.5–0.95) the plugin folds all but the last
+  `contextKeepExchanges` (default 2) into a bounded summary (`contextSummaryChars`,
+  default 6,000), recycles the native child, re-injects the memory block, and emits
+  `context-reset` with `compacted` / `folded` / `kept` / `summaryChars`. Memory is
+  stored per room+bot under `teamkit/memory/<room>/<bot>.json`, survives restart, and
+  auto-folds overflow above 40 exchanges. Summaries are labeled history, not current
+  truth. The old 85% reset-only path is gone; `CONTEXT_RESET_RATIO` and the docs now
+  say 80%.
+- **Route observability.** `routeMessage` records `floor`, `latencyMs` and the
+  fallback/reason on every routed turn. `/metrics` totals add `routes`,
+  `routeFallbacks`, `routeLowConfidence`, `routeAvgMs` and `compactions`; the panel’s
+  metrics card shows 压缩 and a 路由/回落/均 row. `context-reset` toasts report how many
+  exchanges were folded and kept.
+- **Team protocol.** HANDOFF now treats `Status=done` with empty `Evidence` as partial
+  and a `Next Action` without an owner as invalid; acceptance criteria must be
+  mechanically checkable and a reviewer blocks only on real blockers (3 rejects then
+  escalate).
+- **Docs.** README documents the shared bank, the `context_bank` tool and the
+  `/api/context-bank` route, memory paths and configuration. New
+  `docs/design-references.md` records Anthropic, Letta, LangGraph/LangMem, Mem0,
+  OpenAI Agents SDK, OpenMausBot and CAMEL sources plus what was adopted or rejected.
+- **Fixed during live verification.** Resumed child turns — the normal path after a
+  bot's first turn — estimated context from question+reply only and skipped
+  `memory.remember`, so the budget grew roughly 15× too slowly and durable memory
+  captured only the first exchange. Both native paths now call one `recordTurn` helper
+  with the exact delivered prompt, memory write and archive (regression test included).
+- **Tests.** New `test/context-memory.test.mjs` covers compaction/reload, per-room/bot
+  scoping, bounded summaries, shared-bank CRUD/confirmation, legacy migration and the
+  resumed-turn usage/memory recording and the shell CLI over the same bank; route/ratio
+  expectations updated to 80%. Full local and <host> suites pass (70/70).
+
+## 0.23.0 — 2026-11-30
+
+The 60-item product pass: a second UI layer, conversation collaboration tools, live
+work visualization, and six new read/persist APIs.
+
+- **Visual layer (`tk2-*`).** 24 new icons; primary/secondary/ghost/danger/icon button
+  variants with press scale and hover sheen; focus-glow fields and an invalid border
+  wired to member-persona validation; card heads with icon/action slots and hover lift;
+  `live/ok/warn/err` badges; empty states with a CTA; four skeleton shapes; toasts now
+  animate a 5 s progress bar, accept an action button (`去任务板`, pin `撤销`) and cap
+  at four.
+- **Top bar.** Sticky blurred header with a gradient edge; room strip has edge fades,
+  wheel-to-horizontal scrolling, a hidden scrollbar (the thick Chromium track is gone),
+  collapse to the active room + count, 0.18 s tab fade-in and hover preview cards. The
+  create menu covers task/template-room/member/work-log. Room search expands on focus,
+  shows an `Esc` hint, stores the last five filters in `localStorage` and offers them as
+  chips. Status cluster reports online/running bots, pending queue and API latency.
+- **Members.** Lead crown + warm border, model badge, presence dot, relative last-active,
+  hover send/settings/reset, search above 8 bots, and two compact rings: active ratio
+  and a green/blue native-vs-ACP composition ring. The room card now uses a per-room ACP
+  count instead of the global total.
+- **Conversation.** Icon toolbar with tooltips (copy/reply/resend/pin/task/handoff),
+  local emoji reactions (`teamkit:reactions`), persisted pins with a top bar and jump,
+  same-author grouping, long-message collapse/fade, code blocks with language/line
+  numbers/wrap/copy, Markdown quotes/tables/task lists, `Ctrl/Cmd+F` search with
+  prev/next + hit indices, new-message divider, jump-to-latest, clickable quote avatars,
+  delivery states and retry.
+- **Composer.** Glass card + focus glow, floating tools, seven slash commands, five quick
+  chips, per-room draft persistence with a saved badge, character ring with over-limit
+  shake, send ring and success check morph, target picker (lead star + search), drag to
+  resize (52–340 px) and double-click reset.
+- **Live work.** Four-phase stepper (route/think/tool/reply), live elapsed/steps/active/
+  token meta, per-step durations, expandable tool details, per-bot context bars, team
+  pulse, p50/p95/success analytics, filterable ticker, task ring + mini burndown.
+  Verified with a real `sleep 6` turn: 路由✓ / 思考● / 工具✓ / 已用 11 秒 / 步骤 6 秒.
+- **APIs.** `GET /metrics`, `/routines`, `/health`, `/search`, `GET|POST /pin`, and
+  `GET /export?format=md|json|html`. `nextCronRun` rejects impossible dates;
+  `summarizeRuns`/`searchEvents` are pure and unit-tested; pins survive a template
+  re-import. HTML export escapes content; JSON uses `dsh-teamkit/transcript@1`.
+- **Fixed during the pass.** A null `room` on first paint crashed the new status badge
+  and blanked the page; it is now guarded. The room card's ACP count no longer leaks the
+  global total. The room strip's native scrollbar is hidden while wheel scrolling stays.
+- **Tests / deployment.** Local and <host>: 64/64 `node:test` pass; `test/product.test.mjs`
+  covers pins, `nextCronRun`, analytics/percentiles, server search and exports. Browser
+  verified at 1600 light, 900 light and 900 dark; md5 parity across `client.js`,
+  `index.js`, `store.js`, `package.json`.
+
+## 0.22.0 — 2026-11-30
+
+Per-bot run settings, discovered ACP agents, structured role prompts, and a top-bar room
+strip.
+
+- **Per-bot context / output / reasoning.** Every native bot now carries
+  `contextWindow` (default 1,000,000), `maxOutputTokens` (default 110,000) and
+  `reasoningEffort` (default `medium`), persisted in `rooms.json`, accepted by templates
+  and `POST /api/teamkit/bot`, and exposed as three fields in the avatar sheet. Output
+  and effort are passed to DSH's in-process child `agentOptions`; effort is resolved
+  against `llm.resolveModelInfo` and the nearest supported level is used (DeepSeek V4
+  offers off/low/high/max, so `medium` → `high`, disclosed in the sheet and
+  `runDetail`). Output is clamped to the model's own `maxOutputTokens`. The live
+  DeepSeek V4 catalog reports 1,000,000 context and 256,000 output, so the defaults fit
+  without clamping. Verified on the deployment host: a temporary bot with
+  `maxTokens:300 / low` really ran with those options; the lead changed another bot to
+  `400 / high` through the `member-config` tool and the values persisted.
+- **Context memory model made explicit.** Research conclusion: DSH's `contextWindow` is
+  model-catalog metadata, not a per-child `AgentOptions` field, and each teamkit bot has
+  its own child session while the room transcript is not auto-injected (only the current
+  message/quote/facts). The plugin therefore treats the configured context as a
+  **host-side memory budget**: `estimateTokens` over the bot's own send/reply records,
+  and at 85% `contextBudgetExceeded` resets the child and emits `context-reset`
+  (used/budget) before the next turn. A budget-only edit keeps the conversation; output
+  or effort edits rebuild the child. This is disclosed as a budget, not faked as a model
+  API capability.
+- **The main bot can configure other bots.** New tool action `member-config` (lead-only:
+  the caller's session must be the lead's child) patches a member's context window,
+  output ceiling and reasoning depth. `member-add` accepts the same three fields.
+  Verified live: chief changed the reviewer to `maxOutputTokens:400`,
+  `reasoningEffort:high`; a `member-config` event was emitted and the values survived a
+  reload.
+- **ACP agent discovery replaces static-only presets.** New `lib/discover.js` scans
+  `PATH` plus common install directories (`/usr/local/bin`, `/usr/bin`, `/opt/*/bin`,
+  `~/.local/bin`, `~/bin`, `/snap/bin`, and the Windows equivalents), dedupes realpaths,
+  and lists known adapters (hermes, zcode-acp, zcode, deepagents-acp, claude-code-acp,
+  codex-acp, gemini-acp, qwen-acp, opencode-acp, kimi-acp, cursor-agent-acp, goose-acp,
+  amp-acp) with absolute path/args; other `*acp*` executables are listed name-only and
+  never auto-probed. `POST /api/teamkit/agents/scan` runs version probes (`--version`,
+  timeout, no shell, scrubbed env) only for known candidates; `/agents` carries the
+  cached list plus `scannedAt`. The ACP section has `扫描本机 agent`, a found list that
+  fills command/args/env names, and a shell-wrapper warning. On the deployment host the
+  scan found Hermes (`/usr/local/bin/hermes acp`), a generic `hermes-acp`, opencode and
+  `spa-acp-tool`; selecting Hermes filled the binding end to end.
+- **Structured role prompts.** The 135-bot catalog now builds each persona from a role
+  card (【职责】【输入】【产出】【验收】【协作】【红线】) per category, and the main bot
+  carries a full chief prompt (planning, green/yellow/red permissions, `member-add` /
+  `member-config`, forbidden actions, three-row stage summary). This follows the user's
+  Grok Bot research report/prompt pack, Anthropic's delegation four elements, CAMEL role
+  lock, Hermes SOUL.md anti-filler, OpenMausBot HANDOFF/room discipline and Ekko
+  approval/budget/evidence guardrails. Room prompts also prepend a shared team protocol
+  (single owner, six-field HANDOFF, artifacts by reference, fact/assumption/done/pending
+  separation, CONFLICT format, human approval for external actions, no filler). The
+  router keeps using the short duty line, not the full role framing. Legacy bots whose
+  persona exactly equals the old one-line duty upgrade automatically; a custom persona
+  is preserved, and the avatar sheet offers `载入角色库提示词` when the slug exists in the
+  catalog.
+- **Top-bar rooms and real collapse.** The left room rail was removed; room tabs now sit
+  in the header that used to hold only the “团队房间” title, with the counts on the left
+  and the filter / `导入模板` / far-right `刷新` unchanged. A left chevron collapses the
+  strip to the active tab; the right work header gains a chevron that collapses the
+  320px context rail. Both were clicked on the live page (button labels flip to
+  `展开…`), and the 800/900px layouts wrap the top bar instead of clipping.
+- **Tests 59/59.** New `test/run-config.test.mjs` covers defaults, template parsing and
+  rejection, store persistence/validation/reset semantics, effort fallback, the 85%
+  recycle point, structured catalog/lead prompt, router brief, discovery (known vs
+  generic, dedupe, no-probe), and the legacy-persona upgrade. Two existing tests were
+  updated for the protocol block. Live browser verification: 1,000,000 / 110,000 / 中
+  in the sheet, both collapse toggles, ACP scan found 4 agents, `v0.22.0` footer.
+- **Known boundary.** `contextWindow` is a host budget (see above); `medium` is not a
+  supported DeepSeek V4 level and resolves to `high`; existing custom personas are not
+  rewritten automatically (the button is available); discovery lists known adapters and
+  generic `*acp*` names, not every possible agent.
+
+## 0.21.0 — 2026-11-30
+
+Per-bot third-party agent binding over ACP (Agent Client Protocol).
+
+- **Run mode per bot.** The avatar sheet now has `原生子 agent` / `第三方 ACP`.
+  ACP bindings persist `preset`, `command`, `args`, an optional absolute `cwd`, the
+  **names** of inherited environment variables, and a `reject` (default) / `allow`
+  permission policy. `rooms.json` never stores an environment value. Switching mode or
+  changing the binding resets the native child and closes the old ACP process.
+- **ACP stdio client.** New `lib/acp.js`: NDJSON JSON-RPC v1 (`initialize`,
+  `session/new`, `session/prompt`, `session/cancel`, `session/request_permission`),
+  persistent process/session per room+bot, serialized turns, `agent_message_chunk`
+  streaming, `tool_call`/`tool_call_update` work steps, permission decisions, 200k
+  output cap, redacted one-line diagnostics, 8-session cap / 30-minute idle eviction,
+  and process-group teardown on reset/remove/unload. No SDK dependency.
+- **Security boundaries.** `spawn(command, argv)` never uses a shell, so message text
+  cannot become a command. The environment is an allowlist plus explicitly named
+  variables; `NODE_OPTIONS`, `LD_PRELOAD`, `PYTHONPATH`, etc. are refused. Permission
+  requests default to `cancelled`; `allow` selects the agent's `allow_once` option.
+  Templates and `member-add` always create native bots — imported untrusted content
+  cannot choose an executable; only the authenticated panel/API can. Windows `.cmd`
+  shims are not executed by the no-shell spawn; point `command` at the real `.exe`.
+- **Prompt and transcript.** External bots get the same persona, room instructions and
+  selected basic facts, but no teamkit tool hints (`archive-search`, `member-add`) they
+  cannot call. Replies enter the transcript and user-Q&A archive; tool/permission
+  events appear in the live work strip; spawn/exit/protocol failures emit
+  `send-failed` with a redacted diagnostic and stay recoverable on the next send.
+- **Presets and UI.** Built-in presets for `hermes acp`, `zcode-acp server`, and
+  `deepagents-acp`; a `测试连接` action performs initialize + `session/new` without
+  keeping the process. Member cards show `ACP · <preset>` plus an `ACP` badge; the hero
+  counts bound bots. `GET /api/teamkit/agents` and `POST /api/teamkit/acp/test` back
+  the UI; `/bot` accepts `agent` and `acp`.
+- **Research basis.** The wire shape follows the host's official
+  `@deepseek-ai/dsh-subagent-acp` provider and OpenMausBot's `customAcp` driver;
+  Hermes Agent's `hermes acp` adapter/entry was read for its session and permission
+  behavior; Ekko Studio's unified agent registry informed the per-bot binding model.
+  The client is implemented in-tree because the official package creates one fresh
+  process/session per run and cannot be configured per bot from the panel.
+- **Tests 50/50.** New fake-ACP fixture covers handshake, session reuse, serialized
+  manager turns, permission reject/allow, tool updates, cancel, spawn/exit failure,
+  child crash, environment scrubbing, and binding replacement. Live on the deployment host: real
+  Hermes ACP (`hermes acp`, v0.20.5) answered `HERMES-ACP-OK` through the client; the panel
+  `测试连接` and a bound fake ACP bot answered `ACP-ECHO:...` end to end, permission
+  deny/allow produced visible work steps, a missing agent produced `send-failed`, and
+  native send still answered `NATIVE-OK`.
+- **Known boundary.** The host's service user must be able to run and authenticate the
+  external agent. On the deployment host the panel runs as an unprivileged service user
+  while Hermes credentials/quota live under another user's protected home, so the
+  panel's Hermes handshake fails visibly (observed: auxiliary provider payment/credit
+  error) until the service user has its own provider config. ACP sessions are
+  process-local and do not survive a DSH restart.
+
+## 0.20.0 — 2026-11-30
+
+Per-bot models, a guaranteed main bot, and a user context library.
+
+- **Per-bot model route.** Bots — including the auto-added main bot — accept optional
+  `provider`/`model` in templates, the import drawer and a new avatar-opened settings
+  sheet. Blank inherits the room route, a model alone inherits the provider, and a
+  provider without a model is rejected. The picker reads the live
+  `llm.listProviders()`/`listModels()` catalog (5 s parallel bound, generic failure
+  text) and still accepts a hand-typed id. Persona/route edits clear that bot's stored
+  child so the next turn spawns with the new route; a label-only edit keeps the
+  conversation. `/api/teamkit/models` and `POST /api/teamkit/bot` expose this to the
+  panel. A duplicate `templateFromBots` declaration that shadowed the route-aware
+  version was removed, so the generated template really carries every chosen route.
+- **Every room has a main bot.** The import drawer prepends the catalog `chief`
+  (“主 Bot”) when the picked roster has none; a template without `lead` falls back to
+  the first bot; legacy `rooms.json` records are normalized with a lead. The lead's
+  prompt carries a “主 Bot 权限” block and the `member-add` tool, so the main bot can
+  add catalog or custom members (with optional provider/model) itself.
+- **基础信息 / 用户信息库.** A two-tab drawer and durable `library.json`: shared user
+  facts (500 max, category, title/content bounds) selected per room and injected into
+  every turn as a 6,000-char “system announcement · facts” block; answered Q&A pairs
+  archived automatically after every successful reply (10,000 max, deduped by
+  room+question, grouped/filterable/searchable, 50 per page, two-click delete).
+  Key-shaped strings are redacted before persistence; basic info refuses a clear
+  credential assignment. `GET|POST /api/teamkit/basic-info` and
+  `GET|POST /api/teamkit/archive`, plus `basic-info`, `basic-info-set`,
+  `archive-search` and `archive-fetch` tool actions.
+- **Failed turns are visible and recoverable.** A spawned child that returns no text,
+  `stopReason: error` or a diagnostic now emits `send-failed` with the pinned
+  `provider/model`, records an error `work-run`, and clears the stored child id instead
+  of leaving later sends to resume a dead session. Empty replies no longer look like a
+  successful turn.
+- **Panel.** Member cards split avatar (settings) from body (send target), show
+  `跟随房间模型` or `provider / model`, and suppress a duplicate “主 Bot 主 Bot” badge;
+  the header gains add-member and library buttons; the room form edits display title
+  and goal; the command palette lists both new drawers.
+- **Tests 37/37.** Live-verified on the deployment host: live model catalog, a pinned working route
+  answered `MODEL-PROBE-OK`, the main bot added `factcheck` through its own tool, a
+  selected fact was answered from the injected block, and the same Q&A auto-archived
+  and searched. Synthetic test rows were removed from the live event log (backup kept).
+
+## 0.19.1 — 2026-11-29
+
+Redaction hardening for the live/history step labels: `Authorization: Basic`
+base64 values and MySQL’s attached `-p<password>` form are now replaced with
+`[redacted]` alongside the existing Bearer, `--password/--token/--api-key`,
+`sk-`/`ck_`/`ghp_`/`xoxb-` and `*_TOKEN=` patterns. Tests 28/28; display strings
+continue to be bounded and flattened server-side before leaving the process.
+
+## 0.19.0 — 2026-11-29
+
+Navigation and discoverability for a room list that keeps growing.
+
+- **Rail filter.** A compact search field under `房间` filters by room name as
+  you type, with Esc to clear and an explicit “没有匹配的房间” state; the selected
+  room is not changed by filtering.
+- **Keyboard help.** `?` (outside an input) opens a shortcuts sheet: command
+  palette, focus, send/newline, `@`, Esc, `?`, with platform-correct ⌘/Ctrl key
+  caps. The footer has a `快捷键 ?` entry and the command palette lists it.
+- **Command palette additions.** 工作记录 and 流程 are now runnable commands, not
+  just header buttons.
+- **Tests 28/28**; browser-verified filter results, `?` sheet, Esc close and the
+  footer link.
+
+## 0.18.0 — 2026-11-29
+
+Playbooks were parsed, validated and stored since the first version, but there
+was no way to see or run one. This release makes orchestration installable
+content instead of dead data.
+
+- **流程 drawer.** When an installed room has playbooks, a book button in the
+  header opens a sheet with each playbook’s numbered steps and a
+  `交给 <lead>` action. The sheet states that human-confirmation steps stop and
+  ask.
+- **Playbook prompt.** Running one sends a bounded (4,000 chars) structured
+  prompt to the room lead: `【流程：name】`, every step, the reporting rule and
+  the “don’t claim completion without verification” boundary. Delivery is
+  detached, so the live strip appears immediately.
+- **Starter coverage.** The 运维值班 starter now ships an 事件响应 playbook
+  (scope → evidence → rollback/stop conditions → human approval), so importing
+  it exercises the feature; old rooms without playbooks simply do not show the
+  button.
+- **Tests 28/28** (playbook parsing already covered); browser-verified with a
+  temporary room.
+
+## 0.17.0 — 2026-11-29
+
+Run summaries now have a face. The context rail gets a compact **运行** card
+built from the last eight `work-run` events (routing rows excluded):
+
+- **Sparkline** — one bar per run, height relative to the slowest run, accent for
+  success and red for interrupted, with a grow-in animation.
+- **Three numbers** — success rate, average duration and total tool steps, plus
+  “最近 N 次”.
+- **Open the full history** — `查看工作记录 →` opens the same drawer as the
+  header button.
+- Empty state explains that the card fills after the first delivery; no fake
+  zeroes.
+- **Tests 28/28**; verified against real runs (20 s / 1 step) in the browser.
+
+## 0.16.0 — 2026-11-29
+
+A measured layout fix. At a 900 px window the panel was 844 px wide, but the
+252 px room rail, 320 px context rail, 48 px padding and 18 px gap left the chat
+only **205 px**: sentences wrapped every few characters and the composer’s target
+picker stacked vertically.
+
+- **Context rail hides below a 1080 px panel, not 800 px.** The old threshold was
+  copied from a peer number that counted its own sidebar; this plugin has a room
+  rail inside the panel. 1080 px is the smallest width that still leaves a
+  ~442 px chat beside the rail, and at 900 px the chat now gets the full width.
+- **The 4 recent-activity rows label `work-run`** as `运行记录 · <member> ·
+  <duration> · N 步` instead of printing the raw event kind.
+- **Tests 28/28**; browser widths 1600/1280/1000/900/820/768 checked for overflow
+  (`root.scrollWidth == clientWidth`, document has no horizontal scroll).
+
+## 0.15.0 — 2026-11-29
+
+Live work disappears after ~12 s by design; the process itself should not
+disappear with it. This release keeps a compact, redacted run history and makes
+it readable without leaving the room.
+
+- **`work-run` events.** When a turn (or the routing step) finishes, the server
+  appends one summary to the room log: bot, start/end, duration, status, reply
+  size and up to 12 step labels. Labels are already the redacted ones shown in
+  the live strip; full tool arguments are never persisted.
+- **工作记录 drawer.** A history button in the room header opens a right-side
+  sheet with the latest runs (newest first). Each row shows status dot, member,
+  duration, step count and relative time; expanding it lists the steps with
+  ✓ / ● / ✕. Empty and loading states are explicit.
+- **Transcript/export stay clean.** `work-run` rows are skipped by the
+  conversation mapper and the Markdown export, so history does not duplicate
+  replies or turn into `work-run` bullets.
+- **Tests 28/28**; verified in the browser after a two-bot parallel turn.
+
+## 0.14.0 — 2026-11-29
+
+The panel used to lock the composer for the whole turn: a fresh bot spawn waits
+for `act.result`, so sending was disabled until the bot answered. That made
+parallel collaboration impossible and made the live strip feel like a progress
+dialog.
+
+- **Detached delivery.** The panel posts `detached: true`; the route returns as
+  soon as the target is resolved, and `sendToBot` finishes in the background
+  under the 5-minute turn budget (never the HTTP request signal, which aborts
+  when the response closes). The composer unlocks immediately.
+- **Parallel bots.** A second send while one bot is running now dispatches to
+  another child session; `/work` returns both, the live strip renders both rows
+  and the member cards pulse independently. The same bot is protected by the
+  existing unique activation-name retry.
+- **Single-flight room materialization.** Concurrent sends share one
+  `sessionController.create` promise per room instead of racing to create two
+  root sessions.
+- **Late failures are visible.** A detached delivery that fails after the HTTP
+  200 emits `send-failed` (bot + error), rendered as a red system row; it also
+  clears the typing indicator instead of leaving it for 5 minutes.
+- **Routing row from 0.13.0** still applies; its target is returned with the
+  detached response so the pending indicator names the chosen bot.
+- **Tests 28/28**; browser verification covers two bots answering concurrently.
+
+## 0.13.0 — 2026-11-29
+
+The wait before a bot starts was still a black box: auto-routing is a model call
+and can take seconds. This release makes routing a visible stage and rounds out
+the input/segmented/empty-state surfaces.
+
+- **Live routing row.** A `/send` without an explicit bot now creates a
+  `__route__` work entry before the router runs. Its single step moves from
+  “分析消息与成员能力” to `已选择 <label>（<confidence>%）` (or
+  `回退给 <label>` when the router fell back); errors/cancellation show a red
+  dashed row. The route row is excluded from the “N 位成员” count, so the card
+  reads 路由 → bot instead of pretending the router is a teammate.
+- **Routing tests.** `routeLabel` is exported and covered for confidence,
+  fallback, unknown bots and an empty decision (no misleading `0%`).
+- **Input polish.** Search, single-line inputs and the template editor get a
+  soft tinted gradient, an inset shadow and a 3px focus glow; the search icon
+  warms to the accent when focused.
+- **Segmented tabs.** The active 动态 / 任务板 pill gets a tinted gradient and
+  accent shadow; inactive tabs warm on hover; press scales slightly.
+- **Empty state motion.** The spark orb floats and emits a slow ring, so an
+  empty room reads as inviting rather than broken. Reduced-motion turns both
+  off.
+- **Tests 28/28.**
+
+## 0.12.0 — 2026-11-29
+
+Live, in-turn visibility plus the visual pass the panel was missing: richer
+controls, motion and depth instead of flat text buttons.
+
+- **Live work pipeline.** The server maps each room bot to its child session and
+  reads DSH's session events (`turn/start`, `tool/call`, `tool/result`,
+  `assistant/message`, `turn/end`, `agent/turn-stopping`) into a memory-only work
+  state. Tool calls become short Chinese rows (`执行命令：…`, `写入文件：…`,
+  `搜索网页：…`) with `now / done / failed`; the state expires 12 s after the turn
+  and is never written to `events.jsonl`. A shell result is marked `failed` when
+  its body carries `[exit code: N]` with a non-zero N, not only when the tool
+  result itself says `isError`.
+- **`GET /api/teamkit/work?room=`** returns the live snapshot (bot, stage, elapsed,
+  last four steps, reply size). The panel polls it every 1.5 s only while a
+  delivery is pending or a finished strip is still on screen.
+- **Live strip in the conversation.** Bot avatar, stage (思考 / 工具 / 回复),
+  elapsed seconds, an indeterminate progress bar and the step list with
+  ✓ / ● / ✕ marks; the working member card pulses, and the strip auto-follows the
+  bottom only when the reader is already there. The strip is `flex: none` — a
+  flex child with `overflow: hidden` would otherwise collapse to its header.
+- **Secret redaction before display.** Tool arguments are flattened and bounded,
+  and `sk-…`, `ck_…`, `ghp_…`, `Bearer …`, `--password/--token/--api-key` and
+  `*_TOKEN=…` forms become `[redacted]` server-side; malformed JSON still yields a
+  safe row.
+- **Visual pass.** Buttons gain gradient fills, an inset highlight, hover sheen,
+  1 px lift and press scale; icon buttons get the same treatment; the send button
+  gets a radial highlight and a pulsing ring while sending; room, member,
+  template, bot and task cards lift/warm their borders on hover; room switches,
+  the live strip, mention picker, reply strip and toasts animate in; the hero
+  glow drifts. Motion is fully disabled under `prefers-reduced-motion`. The live
+  strip announces only stage/step changes through a visually hidden polite
+  region, so the 1.5 s timer never repeats itself to a screen reader.
+- **Tests 28/28**, adding tool-name mapping, malformed arguments and redaction
+  coverage. Real browser: `sleep 6 + echo` produced `执行命令…` at ~3 s, `✓` at
+  ~11 s, turn ended ~13 s; a two-call turn showed two `✓` rows while the turn was
+  still composing its final reply; a failing `ls /definitely-missing-…` rendered
+  a red `✕` while the bot was still composing; card height 108 px, fully inside
+  the conversation.
+
+## 0.11.0 — 2026-11-29
+
+Composer and transcript gain the two interaction patterns peer chat products lead
+with: addressing a teammate inline, and replying to a specific message.
+
+- **`@` mention picker.** Typing `@` at a word boundary opens the room roster
+  above the composer; type to filter by Chinese label or slug, ↑/↓ to move,
+  Enter/Tab to pick, Esc to dismiss. Pick inserts `@label` and sets the send
+  target, so a mention is addressed directly instead of going through the router.
+  Manually typed `@label` / `@slug` is also detected on send (longest label wins,
+  so `SEO 策略` beats `SEO`); labels containing spaces work.
+- **Reply / quote.** Hovering a user or bot message offers 回复; the composer shows
+  a reply strip (author + one-line quote), Esc cancels it, and the sent message
+  carries the quote in the event log. The bot receives
+  `【引用 <author>】` before the new turn, the transcript bubble shows the quote,
+  and Markdown export keeps it. Quotes are bounded to 1,000 characters.
+- **Date separators** in the transcript (今天 / 昨天 / YYYY-MM-DD), so long
+  histories read like a chat rather than a flat list.
+- **Tests 27/27** (quoted prompt, quote bound, export quote), with server-side
+  normalization so a malformed quote cannot enter a prompt.
+
+## 0.10.0 — 2026-11-29
+
+The bot roster itself is now researched, not just the UI numbers:
+
+- **Peer team library inspected.** OpenMausBot's public catalog has 72 entries
+  that expand to 121 bots (54 single bots, 10 departments, 8 curated teams of
+  2–8 members). Its curated teams explicitly name Tech Lead, Backend, Frontend,
+  QA, SEO Strategist, Keyword Researcher, Technical SEO Auditor, Growth /
+  Creative / Distribution leads, Competitive Researcher, Strategy Analyst,
+  Sales Operations, Follow-up Writer, Producer, Clip Editor and Motion/Brand
+  Finisher. MetaGPT (product manager, architect, project manager, engineer) and
+  ChatDev (CEO, CTO, programmer, reviewer, tester, designer) were used as a
+  second role checklist.
+- **Roster 120 → 135, 10 → 11 categories.** Added engineering `architect` and
+  `tech-lead`; added the **市场与增长** category with `growth-lead`,
+  `seo-strategist`, `keyword-research`, `technical-seo`, `distribution`,
+  `paid-ads`, `lifecycle`, `community`, `sales-ops`, `outbound`, `publisher`
+  and `conversion`; added `video-editor`. Renamed overlapping roles to
+  `产品增长`, `搜索内容编辑`, `客户关系`, `商务合作`.
+- **Every persona now has a hard boundary.** The old one-liners averaged 26
+  characters; every entry now states the job and what it must not do (“never
+  invent volumes”, “verify before claiming completion”, “human approval for
+  destructive actions”, “do not auto-send”). New average is ~50 characters,
+  still under the router's 200-character full-line budget.
+- **Seven starters**: the existing ops/research/content plus an engineering
+  squad, growth/SEO desk, competitor watch and video-repurposing team, so the
+  researched roles are usable without hand-building a template.
+- **Tests remain 26/26** and now assert 135 unique bots, 11 categories, ≥12
+  roles per category, the presence of the peer-derived roles, and that every
+  persona carries a boundary. README records the full roster provenance.
+
+## 0.9.0 — 2026-11-29
+
+Every self-chosen parameter is now compared against the peer implementation and
+public design systems, and the values that could not be defended were changed:
+
+- **Long messages are no longer cut to a preview.** The event log stored only the
+  first 1,500 characters of a sent message, so transcript and Markdown export lost
+  the rest of a long paste. The full message is stored now, bounded at 20,000
+  characters (OpenMausBot `BOT_API_MAX_MESSAGE_CHARS`); the composer, HTTP route and
+  tool all enforce the same limit, and replies may use the full bound too.
+- **Page size 80/60 → 50/50.** The peer transcript default is 50 with a 200 hard cap
+  (`DEFAULT_PAGE=50`, `MESSAGE_PAGE_MAX=200`); our event clamp already matched 200.
+- **Room ceiling 120 → 200, warning 16 → 20.** 200 is the peer bot-library and
+  catalog ceiling; 20 is the peer roster's full-line cut-off (`ROSTER_FULL_MAX`).
+  Above 20 the router prompt still lists every name, but only the first 20 carry a
+  persona (200 chars, matching `ROSTER_ABOUT_MAX`), so large rooms stay routable.
+- **Spawn timeout 2 min → 5 min** (peer `DEFAULT_ROOM_TURN_TIMEOUT_MINUTES=5`), and
+  the typing row/pending state follows the same 5-minute bound instead of 90 s.
+- **Poll 8 s → 5 s** (peer live panels poll at 2–15 s; 5 s is the common cadence;
+  hidden tabs still skip polls).
+- **Toast 3.2 s → 5 s** (peer notices stay 5–6 s).
+- **Context rail 304 → 320 px**, hidden below **800 px** rather than 980 px: 320 px
+  rail + 440 px chat is the peer's side-panel geometry; 768 px is Tailwind's `md`
+  stack point.
+- **Router prompt:** long messages keep both ends (4,000 + 4,000 chars), and every
+  room member is still nameable up to the 200-bot ceiling.
+- **Room instructions now actually reach the bots.** They were stored, shown and
+  exported but never put in a spawn or resume prompt, so editing them changed only
+  the panel and a bot kept answering from stale context (the “演练” reply came from
+  exactly this gap). Every turn now sends `【房间说明 · 每轮生效，优先于历史对话】`
+  before the message, so an edit applies to the very next turn without resetting a
+  child session. The edit route also applies the same credential/operator-address
+  ban as templates, so it cannot become the way around that rule.
+- **Task dependency chips** are no longer silently capped at 10; the row scrolls.
+- Instructions are capped at 4,000 chars at import too (`ABOUT_ME_MAX`), not only
+  when edited later.
+- **Parameter provenance table** added to the README with the exact peer constants;
+  tests **26/26** (room ceiling, instruction cap, long-message head+tail, persona
+  cut-off, message bound, instruction delivery).
+
+## 0.8.0 — 2026-11-29
+
+Chinese bot names everywhere, and the room-size cap is no longer arbitrary:
+
+- **Each bot carries a Chinese `label`.** Templates accept an optional
+  `label:` per bot (≤24 chars), the store persists it, and every human-facing
+  surface resolves slug → label: roster cards, room list, message authors,
+  routing chips, target picker, task owner, preview, and Markdown export.
+  Slugs remain the internal native-catalog name (`backend`, `sre`, …) because
+  DSH's 32-character agent grammar is ASCII; no English is shown in the panel.
+- **The 12-bot cap was my own limit and is gone.** The picker now allows up to
+  the catalog ceiling (120). Above 16 the counter warns that routing-prompt
+  cost grows; the hint recommends 3–8. Nothing about 12 came from Grok Bot.
+- **Existing rooms migrated.** `ops`, `research` and `workbench` bots received
+  labels (值班协调/取证员/分析师/写作者/后端工程师/可用性工程师/研究员/代码评审)
+  by an atomic edit of `rooms.json` that preserved child bindings; a backup
+  `rooms.json.bak-labels-<ts>` was kept.
+- Catalog templates now emit `label:` and starter templates carry Chinese
+  labels, so newly created rooms are Chinese from the first render.
+- **Tests 22/22**: label parse/persist, export headings/route lines in Chinese.
+
+## 0.7.1 — 2026-11-29
+
+Live-check fix for routing on thinking models:
+
+- **Router no longer spends its whole answer budget on reasoning.** The route
+  call used `maxTokens: 200`, and a thinking model consumed all of it before
+  emitting JSON (`finish.kind = max-tokens`, raw empty), so every message
+  silently fell back to the lead. Routing now sends
+  `reasoningEffort: 'off'` with a 600-token ceiling: the classifier answers
+  immediately and the fallback chip only appears for a real parse failure.
+
+## 0.7.0 — 2026-11-29
+
+The bot roster becomes a catalog, and the import drawer stops looking empty:
+
+- **120 built-in bots across 10 categories** (`lib/catalog.js`): engineering,
+  ops/infra, data/ML, research, content, design, product, security, business
+  operations and personal productivity. Each entry has a slug, a Chinese label
+  and a one-line persona; names are validated against the native 32-character
+  catalog grammar and unique across the catalog.
+- **Bot library in the import drawer.** A tabbed drawer offers 团队模板 and
+  Bot 库 · 120. The library has full-text search, category chips, multi-select
+  (up to 12 bots per room) and shows selection order; the first bot becomes the
+  lead. A room-name field and 生成模板 turn the selection into the normal
+  Markdown+YAML template, which is previewed and installed through the existing
+  validated path — no second creation code path.
+- **No more blank editor.** Opening 导入模板 pre-fills the first starter (and a
+  timestamped room name for the library) so the drawer always shows real
+  content; the selected starter card is highlighted.
+- **`GET /api/teamkit/catalog`** and the `teamkit` tool's `catalog` action expose
+  the roster to the panel and to agents.
+- **Tests 22/22**: roster size/category balance, unique valid names, and
+  selection → template → `parseTemplate` round-trip.
+
+## 0.6.0 — 2026-11-29
+
+History, export and the small facts that make a panel feel finished:
+
+- **Load earlier.** `GET /api/teamkit/events` accepts `before` (an index cursor
+  returned as `start`) and `offset` (events counted back from the newest
+  record), returning `total` / `hasMore`. The cursor version is used by the
+  panel so appends between polls cannot shift a page and open a gap; a room
+  switch is guarded so a slow history response cannot land in the next room.
+  The transcript shows 加载更早的消息 while history remains, and prepending
+  restores the scroll position so the message being read does not jump.
+- **Markdown export.** `GET /api/teamkit/export?room=` renders the room log as
+  a Markdown attachment (metadata, room instructions, quoted messages, italic
+  route decisions, one bullet per system event). It reads the rotated `.1`
+  generation first, then the live file, so the export survives rotation. The
+  room header and the command palette both trigger it; the filename is
+  `teamkit-<room>-<date>.md`.
+- **Incremental polling.** The 8 s poll used to replace the transcript, which
+  discarded loaded history and inflated the unread count on every page. It now
+  merges by event identity, keeps chronological order, and counts unread only
+  from rows newer than the previous tail.
+- **Version and session facts.** `/api/teamkit/status` reports the plugin
+  version, the footer shows it, and the context rail's session id has a copy
+  button with the same clipboard path as message copy.
+- **The context rail now fits a normal window.** It used to disappear below a
+  1180px container, which is exactly what a 1320px window leaves after the app
+  sidebar — so session facts and task progress were unreachable on common
+  laptops. The breakpoint is 980px; at 1040px the rail is present and the chat
+  keeps ~720px.
+- **Density.** A header toggle switches cozy/compact spacing (hero, bubbles,
+  member rows, cards, composer, kanban); the choice persists in localStorage.
+- **First-load skeleton.** Before rooms arrive the panel renders the rail/work
+  geometry as shimmering placeholders (animation disabled for reduced motion)
+  instead of an empty frame.
+- **Tests 21/21**: backward paging (offset clamp, equal timestamps, hasMore),
+  full-log read, transcript quoting/route/system formatting, export filename
+  sanitisation.
+
+## 0.5.1 — 2026-11-29
+
+Live-review fixes after the 0.5.0 deployment:
+
+- **Command palette was a sibling of its mask**, not a child, so it landed at
+  the bottom of the panel in normal flow. It now renders inside the mask,
+  centred, with clicks inside the dialog no longer dismissing it.
+- **Task detail showed 状态 twice** (a stray label above the key/value row).
+- **Blocked tasks no longer offer actions that must fail**: 认领 is disabled
+  with a reason when dependencies are open, and 完成 is not shown until the
+  task can actually be claimed. The card and the sheet share the rule.
+
+## 0.5.0 — 2026-11-29
+
+Tasks, rooms and navigation get the same product treatment:
+
+- **Task composer with dependencies.** The board's create row expands into a
+  form: subject, description, and a chip picker for `blockedBy` (native
+  dependency graph). `POST /api/teamkit/task` and the tool now accept
+  `blockedBy`.
+- **Task detail sheet.** Clicking a task opens a right-hand sheet with the full
+  description, id, revision, owner, dependencies and readiness. Actions are
+  status-aware (认领 / 完成 / 释放 / 重开) and reuse compare-and-set revisions.
+- **Per-status actions on the card.** Pending cards offer 认领 and 完成 (complete
+  auto-claims first), in-progress cards offer 完成 and 释放, completed cards
+  重开. Nested controls are real buttons; the card itself is not a button role.
+- **Board filters.** 全部 / 未完成 / 已完成 plus a task search over subject,
+  description and id; the 任务板 tab shows the open-task count.
+- **Toasts.** Creation, imports, room edits and task transitions confirm
+  inline; a stale revision refreshes the board and reports it instead of
+  failing silently.
+- **Template gallery.** Three starters (运维值班 / 研究分析 / 内容编辑) fill the
+  editor in one click.
+- **Live template preview.** `POST /api/teamkit/preview` parses without saving
+  and returns name, lead, members, routine/playbook counts or the validation
+  error.
+- **Room instructions editing.** The pencil in the room header edits the
+  instructions through `POST /api/teamkit/room` (`store.updateRoom`), keeping
+  bots, child bindings and the session intact.
+- **Command palette.** `Ctrl/Cmd+K` opens a filterable command list: switch
+  room, open feed/board, create task, import, edit instructions, refresh;
+  arrow keys + Enter, Escape to close.
+- **Tests 19/19** (added `updateRoom` binding-preserving round-trip).
+
+## 0.4.0 — 2026-11-29
+
+Conversation and composer become a product surface, not a log view. Patterns
+were taken from assistant-ui's Thread (message action bars, scroll-to-bottom,
+welcome suggestions, load-earlier behaviour), AutoGen Studio's playground
+(run controls, live state) and common chat-product conventions.
+
+- **Markdown replies.** Bot messages render a safe subset — fenced code with a
+  language label and copy button, inline code, bold/italic, headings, ordered
+  and unordered lists, links limited to `http(s)`. Rendering is React nodes;
+  no HTML string ever reaches the DOM.
+- **Message actions.** Hovering a message shows 复制; user messages also offer
+  重发. Copy reports 已复制 / 复制失败 instead of failing silently.
+- **Conversation search.** A live filter with match count and highlight,
+  `Esc` clears it, and an explicit "no match" state.
+- **Relative time.** 刚刚 / n 分钟前 / n 小时前 / 昨天 hh:mm, updated every
+  minute; the exact timestamp is the tooltip.
+- **Jump to latest.** Scrolling up shows a pill with the number of new
+  messages; clicking it pins the transcript and refocuses the composer.
+- **Typing indicator.** A queued or in-flight turn shows “{bot} 正在处理…”
+  with animated dots until its reply arrives (90 s safety stop).
+- **Target picker.** The native `<select>` became an avatar listbox with
+  自动路由 / members / lead badge, `aria-haspopup`/`aria-selected`, Escape and
+  outside-click handling.
+- **Drafts per room.** The composer restores a draft when you switch rooms and
+  clears it on send (localStorage, private-mode safe).
+- **Composer ergonomics.** Ctrl/Cmd+Enter sends too, `Enter` still sends,
+  Shift+Enter breaks the line, `/` focuses the composer from anywhere, a
+  char counter appears past 800 and the send button blocks past 4000.
+- **A11y.** A polite live region announces the newest bot reply.
+
+## 0.3.2 — 2026-11-29
+
+Two review fixes from the live panel:
+
+- **The sidebar row no longer carries an icon.** That row renders in the shell's
+  menu, outside `.tk-root`, so the panel stylesheet (including `.tk-icon`'s
+  16px size) is not mounted there — the bare SVG had no intrinsic size and
+  filled the menu at 264px. The row is now text-only (`团队房间` + the
+  `Agent Teams` hint), 32px high, with inline token styles and `role="menuitem"`,
+  matching the shell's own rows.
+- **Card outlines are real borders now.** Card surfaces relied on the elevation
+  token's `0 0 0 .5px` ring. At 100% zoom a half-pixel ring on a 16–28px corner
+  arc anti-aliases down to nothing, so the outline looked broken/not wrapped.
+  Every surface (`member`, selected `room`, context `card`, `import`, composer,
+  `task`) now draws `1px solid var(--dsw-alias-border-l4)`; the ring still adds
+  depth. Corners are continuous at 1x in both themes while staying a hairline.
+
+## 0.3.1 — 2026-11-29
+
+Proportions, and the backend contract details behind them:
+
+- **Right context rail.** A wide panel no longer leaves an empty band beside a
+  capped 860px conversation. The feed is now `minmax(0,1fr) 304px`: chat and
+  composer fill the main column, and a rail carries room facts (lead, members,
+  session id, deliveries), task progress (stacked bar, per-status counts, up to
+  three open tasks, jump to the board) and the last four events. The rail is
+  hidden below a 1180px container and the chat takes the full width.
+- **Full-width headers and board.** The room header, member row, alert, import
+  panel and the three-column kanban lost their 980px caps, so no right-side gap
+  remains on wide screens. Horizontal padding is owned by one `24px` (16px under
+  760px) so the alert/import panels no longer hang outside the column.
+- **Tool cancellation.** `teamkit` now takes `execute(args, exec)` and forwards
+  `exec.signal` into routing, spawn/resume and board writes, matching the tool
+  contract ("async work must observe or forward `exec.signal`"). Delivery still
+  combines it with `sendTimeoutMs` via `AbortSignal.any`.
+- **Request cancellation.** `POST /send`, `/task`, `/task/update` and the
+  loopback webhook pass `request.signal`, so a dropped panel request aborts the
+  model call or spawn instead of leaving a detached turn.
+- **Bounded event feed.** Reads take the last 512 KiB and start on a record
+  boundary; appends rotate `events.jsonl` to `events.jsonl.1` at 5 MiB. A room
+  can run for months without the panel parsing the whole file.
+- **Store durability.** `rooms.json` is written through a temp file with
+  `fsync` before rename. An unparsable file never becomes an empty in-memory
+  state (the last good copy stays authoritative and the next write repairs the
+  file); a file that is already corrupt at startup is moved to
+  `rooms.json.corrupt-<ts>` for manual recovery instead of being overwritten.
+- **`agentPreset` config** (default `standard`) is honored when a room session is
+  created and documented in `cordis.patch.yml`; empty uses the host default.
+- **Honest task deletion.** `changeTask` no longer hints at a `confirm=true`
+  path the tool never had; task deletion is not exposed by teamkit. `op` is
+  validated against the four supported transitions only.
+- **Tests 18/18**: bounded tail read (window starts mid-line, newest record kept,
+  order preserved), one-generation rotation, and the two store-corruption cases.
+
+## 0.3.0 — 2026-11-29
+
+The panel becomes a conversation, and the board becomes a kanban:
+
+- **Hero header** with a soft accent wash, eyebrow label, title, room/member
+  counts and an overlapping avatar stack; room cards get gradient avatars,
+  a selected accent bar and elevation.
+- **Member cards** replace pills: avatar, name, lead/成员 role, accent ring when
+  picked as the send target.
+- **Conversation** instead of a log: user bubbles right (`--dsw-specific-bubble`),
+  bot bubbles left with avatar and name, route decisions as centered chips
+  (confidence or fallback), system rows muted. New events animate in; the view
+  sticks to the bottom only when already near it. Legacy `spawn`/text-less events
+  are skipped rather than rendered as empty bubbles.
+- **Event schema (breaking, documented)**: `send` now carries `message`, and the
+  finished turn emits `reply` with `text`; `spawn` is no longer emitted. This is
+  what lets the transcript survive reloads. Events stay local in
+  `<dataDir>/events.jsonl`.
+- **Resumed turns answer too**: a queued message wakes the child session, whose
+  `assistant/message` events are watched and whose final text is emitted as a
+  `reply` when the child's turn stops (`session/event` → `agent/turn-stopping`,
+  text read from `event.data.message`). Previously a resume showed “delivered”
+  with the answer stranded in the root session.
+- **Kanban task board**: 待认领 / 进行中 / 已完成 columns that stretch to the board
+  height, with counts, dashed empty slots, hover elevation, claim+complete/reopen
+  unchanged; “waiting for dependencies” now only appears on a pending task.
+- **Floating composer**: `--dsw-radius-panel` card, prominent elevation, accent
+  ring on focus, circular send button, pill target selector, Enter/IME handling.
+- **Empty states** get a gradient orb; narrow containers stack the rail and
+  collapse the kanban to one column.
+
+## 0.2.0 — 2026-11-29
+
+Panel redesign against the DSH design system, plus the native task board:
+
+- **Theme tokens only.** All colors, radii, borders, shadows and fonts now come from
+  `--dsw-alias-*` / `--dsw-radius-*` / `--dsw-elevation-*` / `--dsw-font-family`. Light
+  and dark follow the app (`body[data-ds-dark-theme]`) with no local palette, no theme
+  selectors and no hardcoded hex. Hairline borders are 0.5px; raised surfaces use
+  elevation shadows; hover sits under `(hover: hover)`; reduced motion disables
+  transitions and the spinner.
+- **Three-region layout.** Room rail (avatar, member count, lead) · workspace (title,
+  roster chips that pick the send target, inline-confirm delete, 动态 / 任务板 tabs) ·
+  seam footer. `window.confirm` is gone.
+- **Delivery feed** from `GET /api/teamkit/events`: imports, routing decisions with
+  confidence or fallback reason, spawns, queued deliveries, resume failures, routines
+  and task changes, with outcome badges; spawn replies render under their row. Polls
+  every 8s while visible and only auto-scrolls when already near the bottom.
+- **Composer** with auto-growing textarea, Enter/Shift+Enter (IME composition safe),
+  target select, sending state with spinner, and inline error banner.
+- **Task board** (`GET /api/teamkit/tasks`, `POST /api/teamkit/task`,
+  `POST /api/teamkit/task/update`): create, claim+complete, reopen, with revision
+  shown; pending → claim → complete uses compare-and-set revisions. Task delete stays
+  tool-only behind confirm.
+- **Tool** gains `task-create` and `task-update`; `tasks` now shares the board helper.
+- **Responsive**: container query at 680px stacks the rail above the workspace and
+  collapses the room metadata; empty, loading, error and disabled states all designed.
+- **Live-verification fixes**: the native board rejects an empty `description`, so
+  `task-create` falls back to the subject instead of pushing that rule onto callers;
+  completed tasks no longer show “waiting for dependencies”; task feed rows map status
+  codes to readable labels; informational metadata uses the secondary label token
+  (the tertiary role measured 3.71:1 in light, secondary 5.8:1).
+- **Tests 14/14**: added the feed reader (room filter, chronological order, malformed
+  line skip, limit clamp).
+
+## 0.1.1 — 2026-11-29
+
+Live-verification fixes (all found by real-browser + real-model runs on the deployment host):
+
+- Client module died at load: `exports.inject = inject` referenced an undeclared
+  identifier. Declared `const inject = ['slots', 'layout']` (same shape as
+  dsh-perception). The sidebar row and panel now register.
+- Subagent names are permanently unique in the parent's catalog, so a second
+  spawn of the same bot threw DUPLICATE_AGENT_NAME. First spawn takes the roster
+  name, later spawns take `name-2`, `name-3`... with a bounded retry loop; the
+  base is capped at 26 chars so the suffix fits the 32-char name grammar.
+- Continuation failed with `Cannot read properties of undefined (reading
+  'throwIfAborted')`: `sendMessage` requires `options.signal`. Now passed.
+- Child bindings (`childId`, `seq`) persist per bot in rooms.json
+  (`store.bindChild`), so queued continuation survives restarts.
+- Router never decided: `llm.stream` without a provider/model route returned an
+  empty stream, and blind registry discovery picked a stale model (404). The
+  router now uses the room root session's live model route first (the same one
+  its bots answer with), discovery only as last resort; `finish.reason.kind` and
+  failure text are captured. Verified: research→scout 0.98, coordination→chief
+  0.98, both `fallback:false`.
+- Unknown explicit bot now errors instead of silently falling back to the lead.
+- Route decisions and fallback diagnostics (raw answer, finish kind, failure)
+  emit to events.jsonl; UI/API sends emit route events too.
+- Dark OS scheme variant for the panel.
+- Tests 13/13 (added activation-name grammar + durable bindChild round-trip).
+
+Known limitations (deliberate, v0.1.x): queued turns deliver to the child's
+inbox and the reply lands in the room root session, not the panel output;
+re-importing a room resets bot bindings (next spawn takes a new suffix);
+room sessions use the `standard` preset (no silent privilege elevation).
+
+## 0.1.0 — 2026-11-29
+
+First release. A thin kit over DSH native Agent Teams (`ctx.agentTeams`, `ctx.subagents`
+provider `spawn`); every bot is an in-process DSH subagent, never a third-party CLI.
+
+- Team template importer (Markdown+YAML subset or JSON) with validation: name grammar,
+  unique bots, lead membership, persona required, and refusal of credentials / operator
+  addresses (key-like tokens, password assignments, Bearer, private/loopback IPs).
+- Room store `<dataDir>/rooms.json`, atomic temp+rename, mtime+size reload so external
+  edits are picked up rather than overwritten.
+- Room materialization: root session via `sessionController` + `workspaceRegistry`,
+  Team mode enabled via `agentTeams.setEnabled`; bots spawned/resumed as named
+  in-process subagents (`startActivation` / `sendMessage`).
+- Router: model picks one roster name with confidence; below `routeFloor`, unknown name,
+  or unparsable answer falls back to the lead.
+- Routines: 5-field cron with overlap-skip gate; optional loopback-only webhook.
+- Events: NDJSON `events.jsonl` + `teamkit/event` for orchestrator integration without
+  code merging.
+- Client: rooms/roster panel, template import, send (auto-route or explicit bot), remove
+  with confirm, seam status line. Response shapes validated before use.
+- Tests 11/11: template parse/reject, YAML subset, router fallbacks, overlap gate, cron
+  matcher, store round-trip + external-edit reload.
