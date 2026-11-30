@@ -4,14 +4,15 @@ import { BOT_CATALOG, MAIN_BOT } from '../lib/catalog.js'
 import { disciplineBlock, DISCIPLINE_GROUPS, hasRoleExtra } from '../lib/discipline.js'
 import { botPrompt } from '../lib/index.js'
 
-test('every catalog role gets a bounded discipline block tailored to its group', () => {
+test('every catalog role gets a bounded English discipline block tailored to its group', () => {
   const seen = new Set()
   for (const bot of BOT_CATALOG) {
     assert.ok(DISCIPLINE_GROUPS.includes(bot.category), bot.name + ' has a known category')
     const block = disciplineBlock(bot.category, bot.name)
-    assert.match(block, /【工作纪律 · 按角色裁剪，每轮生效】/, bot.name)
-    assert.match(block, /回答先于执行/, bot.name)
-    assert.ok(block.length > 400 && block.length < 2600, bot.name + ' block length ' + block.length)
+    assert.match(block, /WORK DISCIPLINE — role-scoped, applies every turn/, bot.name)
+    assert.match(block, /Answer the question before acting/, bot.name)
+    assert.doesNotMatch(block, /[\u3400-\u9fff]/, bot.name + ' discipline must be English')
+    assert.ok(block.length > 400 && block.length < 3200, bot.name + ' block length ' + block.length)
     seen.add(bot.category)
   }
   assert.equal(seen.size, new Set(BOT_CATALOG.map((b) => b.category)).size)
@@ -24,51 +25,51 @@ test('discipline is split by role, not pasted whole into every bot', () => {
   const qa = disciplineBlock('eng', 'qa')
   const review = disciplineBlock('eng', 'review')
   const lead = disciplineBlock('lead', MAIN_BOT.name)
-  assert.match(eng, /回归测试/)
-  assert.match(eng, /根因/)
-  assert.doesNotMatch(content, /回归测试/)
-  assert.doesNotMatch(content, /根因/)
-  assert.match(content, /对外发布/)
-  assert.match(qa, /先复现再判定/)
-  assert.match(review, /连续退回 3 次/)
-  assert.match(lead, /2–5 条用户下一步预测/)
-  assert.match(lead, /工程态行/)
+  assert.match(eng, /regression test/)
+  assert.match(eng, /root cause/)
+  assert.doesNotMatch(content, /regression test/)
+  assert.doesNotMatch(content, /root cause/)
+  assert.match(content, /Publishing, sending, advertising/)
+  assert.match(qa, /Reproduce before judging/)
+  assert.match(review, /three failed rounds/)
+  assert.match(lead, /two to five predictions/)
+  assert.match(lead, /engineering-state line/)
   assert.equal(hasRoleExtra('qa'), true)
   assert.equal(hasRoleExtra('copywriter'), false)
 })
 
 test('unknown custom bots get the neutral general discipline', () => {
   const block = disciplineBlock('general', 'my-custom-bot')
-  assert.match(block, /先明确目标、范围与验收标准/)
-  assert.match(block, /不编造/)
+  assert.match(block, /Establish the goal, scope, and acceptance standard/)
+  assert.match(block, /Do not make an irreversible decision/)
   // A custom bot must not inherit a random catalog role's special block.
-  assert.doesNotMatch(block, /先复现再判定/)
-  assert.doesNotMatch(block, /回归测试/)
+  assert.doesNotMatch(block, /Reproduce before judging/)
+  assert.doesNotMatch(block, /regression test/)
 })
 
 test('botPrompt carries the selected role discipline and the lead block', () => {
   const room = { name: 'ops', lead: 'chief', instructions: '', bots: [] }
-  const qa = botPrompt(room, '你是测试。', '跑一下', null, { bot: 'qa' })
-  assert.match(qa, /【工作纪律 · 按角色裁剪，每轮生效】/)
-  assert.match(qa, /先复现再判定/)
-  const chief = botPrompt(room, '你是主 Bot。', '安排一下', null, { bot: 'chief' })
-  assert.match(chief, /2–5 条用户下一步预测/)
-  assert.match(chief, /每阶段只有一个 owner/)
-  const plain = botPrompt(room, '你是测试。', '跑一下', null, {})
-  assert.doesNotMatch(plain, /【工作纪律 · 按角色裁剪，每轮生效】/)
+  const qa = botPrompt(room, 'You are QA.', 'run it', null, { bot: 'qa' })
+  assert.match(qa, /WORK DISCIPLINE — role-scoped, applies every turn/)
+  assert.match(qa, /Reproduce before judging/)
+  const chief = botPrompt(room, 'You are the lead.', 'plan it', null, { bot: 'chief' })
+  assert.match(chief, /two to five predictions/)
+  assert.match(chief, /Every stage has exactly one owner/)
+  const plain = botPrompt(room, 'You are QA.', 'run it', null, {})
+  assert.doesNotMatch(plain, /WORK DISCIPLINE — role-scoped, applies every turn/)
 })
 
 test('a resumed child gets only the changing tail, so the cached prefix stays stable', () => {
   const room = { name: 'ops', lead: 'chief', instructions: '删除必须人工确认', bots: [] }
-  const full = botPrompt(room, '你是测试。', '第一轮', null, { bot: 'qa' })
-  const resumed = botPrompt(room, '', '第二轮', null, { bot: 'qa', resume: true })
-  assert.match(full, /【团队协作规则/)
-  assert.match(full, /【工作纪律 · 按角色裁剪，每轮生效】/)
-  assert.doesNotMatch(resumed, /【团队协作规则/)
-  assert.doesNotMatch(resumed, /【工作纪律 · 按角色裁剪，每轮生效】/)
+  const full = botPrompt(room, 'You are QA.', 'first turn', null, { bot: 'qa' })
+  const resumed = botPrompt(room, '', 'second turn', null, { bot: 'qa', resume: true })
+  assert.match(full, /TEAM PROTOCOL/)
+  assert.match(full, /WORK DISCIPLINE — role-scoped, applies every turn/)
+  assert.doesNotMatch(resumed, /TEAM PROTOCOL/)
+  assert.doesNotMatch(resumed, /WORK DISCIPLINE — role-scoped, applies every turn/)
   // Room instructions are live every turn and stay in front of the message.
   assert.match(resumed, /删除必须人工确认/)
-  assert.ok(resumed.endsWith('第二轮'))
+  assert.ok(resumed.endsWith('second turn'))
   // Prefix stability: the full prompt's opening does not depend on the turn.
-  assert.ok(botPrompt(room, '你是测试。', '第三轮', null, { bot: 'qa' }).startsWith(full.slice(0, full.indexOf('第一轮'))))
+  assert.ok(botPrompt(room, 'You are QA.', 'third turn', null, { bot: 'qa' }).startsWith(full.slice(0, full.indexOf('first turn'))))
 })

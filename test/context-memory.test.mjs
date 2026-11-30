@@ -36,8 +36,8 @@ test('compaction keeps the last exchanges and folds older ones into a bounded su
     assert.match(after.summary, /question 4/)
     assert.ok(!after.summary.includes('question 5'))
     const block = memory.promptBlock('ops', 'chief')
-    assert.match(block, /长期记忆 · 历史摘要/)
-    assert.match(block, /最近保留对话/)
+    assert.match(block, /LONG-TERM MEMORY — EARLIER SUMMARY/)
+    assert.match(block, /LONG-TERM MEMORY — RECENT TURNS RETAINED/)
     assert.match(block, /question 5/)
     assert.ok(block.length < 5000)
     // Reload from disk: the summary and the two kept exchanges survive.
@@ -62,7 +62,7 @@ test('memory is scoped per room and bot, and summary input is bounded', () => {
       { maxChars: 1200 },
     )
     assert.ok(long.length <= 1220)
-    assert.match(long, /中间内容已截断/)
+    assert.match(long, /middle content truncated/)
     assert.equal(memoryPromptBlock({ summary: '', recent: [] }), '')
     assert.equal(DEFAULT_SUMMARY_CHARS, 6000)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }

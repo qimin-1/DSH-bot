@@ -1,5 +1,185 @@
 # Changelog
 
+## 0.32.0 — 2026-11-30
+
+A phone layout pass: the room tabs move from a full-width top row into a
+collapsed left drawer, giving the conversation the height back.
+
+- **Phone room drawer.** At `≤600px` the top room strip is hidden. A compact
+  pill in the brand row shows the active room and room count and opens a
+  300px left drawer with the same room rows (46px), search, current-room dot
+  and lead labels. The drawer is closed by default and closes on room
+  selection, the close button, the backdrop or `Escape`. It is rendered at the
+  root with `position:fixed` so the sticky, backdrop-filtered top bar cannot
+  become its containing block.
+- **Chat gets the space back.** At 390×844 the top bar drops from ~80px to
+  ~43px, the feed starts at `y=125` instead of `y=167`, and its height grows
+  from 635px to 677px. Desktop 1440×900 keeps the top strip and the same
+  `844×773` chat.
+- **Tests.** 123 passed / 0 failed; `test/product-032.test.mjs` covers the
+  default-closed drawer, phone-only hiding, shared row renderer, overlay,
+  Escape and the fixed-position rule.
+
+## 0.31.1 — 2026-11-30
+
+A reliability and layout pass: the ACP scan list is readable, bot-to-bot
+messages are deferred instead of deadlocking, the work card is compact with an
+explicit stall signal, and the room moves its state tools into a left rail.
+
+- **ACP scan list.** `.tk-agentFound` was flex-shrunk to 4px inside the sheet,
+  so its scrollbar had no visible area, and the render hid results after the
+  first 12. It is now `flex:none` with `max-height:min(42vh,360px)`,
+  `touch-action:pan-y` and `overscroll-behavior:contain`; every result is
+  rendered. The member-sheet footer also splits the profile actions from the
+  pinned Cancel/Save row on phones.
+- **Bot-to-bot deferred handoff.** A bot that called `teamkit send` inside its
+  own room turn waited on the queue that was waiting on its turn. When
+  `activeCallerTurn` recognises the caller, the host now queues the message,
+  returns `{ok:true, deferred:true, queued:true}` immediately, and starts the
+  teammate after the caller's turn ends. Labels and stored names both resolve,
+  so `bot: "取证员"` reaches the `scout` member instead of being dropped. The
+  protocol and tool description tell the bot not to wait for the reply in the
+  same turn. The tool value is normalised at the boundary (string target list,
+  JSON round-trip for the awaited result), so an empty teammate reply cannot
+  surface as DSH's `value is not lossless JSON` error. Operator, hook and
+  routine calls still await the normal result.
+- **Hard turn budget.** `raceAbort` wraps `sendMessage`, `startActivation` and
+  `act.result`; a provider/tool that never settles now produces `send-failed`,
+  clears the child binding and releases the room queue. Start failures also
+  emit `send-failed` instead of returning silently.
+- **Compact live card.** The default work card is an ~85px strip with a moving
+  glyph rail (`你 → bot`), stage ticker, elapsed time and heartbeat; the phase
+  rail, route row and per-bot tool spans are behind `详情`. A bounded
+  `reasoning`/text preview shows thinking/reply progress.
+- **Stall detection.** After 20s without a work update the card pauses the rail
+  and says `已 N 秒无新事件 · 仍在等待模型/工具`; the next event clears it. No
+  invented progress percentage.
+- **Tool-step labels.** `teamkit` tool calls now show `团队协作 · 派发/查看任务/
+  分析路由…` instead of a generic `调用工具`.
+- **Left context rail.** The selected room no longer repeats its title, status,
+  `主 Bot · 值班协调 · 2 位成员` or `智能路由` at the top. The rail is the first
+  grid column (`320px`), the chat takes the rest, and the search box plus `全库`
+  are pinned at the rail's top. The rail's cards use 12.5–13px/600–700 text, the
+  member chips shrink to a 34px strip, live activity flows into a second
+  horizontally scrollable column, and `快捷键 ?` plus the version line move to
+  the rail foot. Collapsing the rail returns search and footer to the chat.
+- **Reaction popover.** `.tk-msg` allows overflow, the popover uses
+  `z-index:1200`, and own-message popovers flip to `right:0`, so the four
+  reaction buttons are no longer covered by the left rail.
+- **Queue and abort hardening (audit pass).** A pre-aborted signal no longer
+  leaves the abandoned provider promise without a rejection handler
+  (`unhandledRejection`); every queued chain now has its own completion promise
+  and result list instead of receiving the first chain's results; hook and
+  routine deliveries go through the same room queue, so they cannot overwrite
+  a live child's resume watcher; quote text is router context only and cannot
+  redirect explicit `@mentions`; an aborted route no longer falls back to a
+  detached lead turn; early delivery failures emit `send-failed` and close the
+  live row; and a send that finishes after a room switch no longer reopens
+  pending/typing or applies the old room's task board to the new one.
+- **Tests.** 121 passed / 0 failed; `test/turn-guard.test.mjs` covers the live
+  caller, deferred handoff and raceAbort (including a late rejection after
+  cancellation); `test/product-031.test.mjs` covers ACP scroll, compact flow,
+  stall, footer split, describeTool label, per-chain queue, abort-aware routing
+  and the 0.31.1 left-rail/layout markers.
+
+## 0.30.0 — 2026-11-30
+
+A group-chat model pass: one-bot rooms, reference-compatible responder policies,
+bounded bot-to-bot relay, and a single room-settings entry.
+
+- **Single Bot / group creation.** The create drawer now has `单 Bot`, `群聊` and
+  `自定义` modes. A single-bot room is a real one-to-one room with exactly one
+  member and no synthetic Chief; a group may include the Chief or not. Create is
+  direct (`POST /api/teamkit/import` with a JSON room and `createOnly: true`), so
+  135 catalog personas keep their full multi-line text instead of being flattened
+  through YAML. Existing `生成模板` remains available for manual editing.
+- **Responder policy.** Rooms persist `responder: auto | lead | mentions |
+  everyone` and `relayDepth: 0..6`. `auto` keeps the router (one fitting bot,
+  fall back to the lead); `mentions` answers nothing without an explicit mention;
+  `everyone` answers with the whole roster. `@name`, `@everyone` and `@all`
+  override the policy. The parser rejects email/local-part prefixes and Unicode
+  word suffixes, and ignores an ambiguous name shared by two members.
+- **Bounded bot-to-bot relay.** A bot reply can mention a teammate; `lib/index.js`
+  queues that turn in the same room, serializes it behind the current speaker,
+  excludes the sender and everyone who already spoke, and stops on the room's
+  `relayDepth` or the 8-turn cap. A bot's `@everyone` is ignored. Relay turns are
+  recorded as `relay`/`relay-queued` events, not as fake user messages, and are
+  not written into the user Q&A archive.
+- **Room settings.** The crowded header actions (library, add member, records,
+  playbooks, edit, duplicate, export, density, delete) are now one `设置` sheet.
+  It also edits the responder policy and relay depth. The top bar keeps only the
+  room switcher, search, `新建` and the room tabs/context toggle.
+- **Prompt provenance.** `docs/PROMPT-PROVENANCE.md` states plainly that all 135
+  prompts are original, not scraped or machine-translated; it lists the public
+  role catalogs and Grok Bot/OpenMausBot mechanics used as references.
+- **Tests.** New `test/room-chat.test.mjs` and `test/room-create.test.mjs` cover
+  mention boundaries, all four policies, relay bounds, one-bot rooms, policy
+  persistence, re-import preservation and the router's `__all__` branch.
+
+## 0.29.0 — 2026-11-30
+
+An operator-facing pass on prompt quality, ACP friction and visible motion.
+
+- **English prompt pack.** All 135 catalog roles are now native English working
+  briefs with Mission / How You Work / Inputs / Deliverable / Quality Gate /
+  Collaboration / Boundaries; no Chinese duty line is translated word-for-word.
+  `MAIN_BOT` is English too, with the green/yellow/red authority model and the real
+  `member-add` / `member-config` names. `lib/discipline.js` and `lib/protocol.js`
+  were rewritten in English, as were the prompt headers for room instructions,
+  facts, archive, quotes and long-term memory. Chinese UI labels stay.
+- **Migration.** A pre-0.29 Chinese role card is detected by its deterministic
+  header, and the earliest short one-line Chinese duty by its 你-led seed shape
+  (plus exact historical hashes where available); both upgrade in place. A custom
+  persona outside those shapes is preserved.
+- **ACP one-click bind.** Clicking a scanned agent now performs the real
+  `/acp/test` handshake and then saves the binding (`agent: 'acp'`, permission
+  `reject`) without filling fields or pressing Save. Shell wrappers are refused
+  before spawn; a failed handshake keeps the sheet open with a redacted error.
+  The old fill-only `pickDiscovered` path is removed.
+- **Twenty visible motion effects.** Activity rail, boot sequence, room transition,
+  message-arrival sweep, thinking bubble, tool-flow connector, done stamp, send
+  ripple, toast stagger, ACP radar, discovery cascade + bind progress, save fill,
+  task burst, context-ring fill, sparkline draw, error shake, offline beacon, sheet
+  spring, member orbit and count-up numbers. Every effect is state-driven and has a
+  `prefers-reduced-motion` fallback.
+- **Tests.** 93/93 (was 89). `test/product-029.test.mjs` enforces the English
+  personas and scaffolding, the one-click ACP path, all 20 effect tokens and the
+  reduced-motion coverage; existing 0.23/0.28 ledger tests still pass.
+- See `PRODUCT-0.29.md` for the item ledger and boundaries.
+
+## 0.28.0 — 2026-11-30
+
+A resilience and collaboration pass on top of 0.27. The 0.23 product ledger is now a
+machine-checked regression surface (60/60 still present), and this release adds 20
+new product items rather than re-labelling the old ones.
+
+- **No blank panel.** A class error boundary wraps the panel and offers retry/reload;
+  a failed first load gets an explicit retry card instead of an empty workspace.
+- **Connection truth.** Offline/refresh failures show a non-blocking banner with the
+  last-known-data warning and a retry button.
+- **Keyboard and focus.** Alt+1…9 selects a room, `[`/`]` walks the room order, and
+  every modal traps Tab inside its topmost dialog and focuses its first control.
+- **High contrast.** A targeted `forced-colors: active` layer keeps card borders,
+  selected room/tab states, focus rings and buttons visible without replacing the
+  whole design.
+- **Member operations.** Set another member as lead, duplicate a member (fresh child,
+  no inherited context), or remove a member with an explicit confirm; a room keeps at
+  least one member and promotes a new lead if the old one is removed.
+- **Room operations.** Duplicate a room's bots, instructions, routines, playbooks and
+  selected facts without copying live child/session state or operator pins.
+- **Prompt and memory visibility.** Read-only prompt preview (persona + protocol +
+  room instructions + selected facts + archive instruction) and per-bot long-term
+  memory (summary, recent exchanges, folded/compaction counts) from the member sheet.
+- **Context history.** The context card renders the last 12 compaction occupancy
+  ratios as a compact sparkline, with a warning color at ≥85%.
+- **Message links.** Copy a local `#tk=<room>:<eventKey>` link (never the auth query);
+  opening it selects the room, scrolls to the row and flashes the target.
+- **Phone header fix.** The room action row no longer squeezes “动态/任务板” into a
+  two-line sliver at 390px; its controls stay on one horizontally scrollable line.
+- **Tests.** 89/89 (was 85): the new 60-item ledger guard, member/room invariants,
+  and static client/backend surface checks. Real-browser checks at 1568 and 390,
+  offline mode, forced colors, focus trap and member/room operations.
+
 ## 0.27.0 — 2026-11-30
 
 Real touch density for wide tablets and phones, and the product name becomes **Bot**.

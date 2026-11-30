@@ -34,6 +34,54 @@ test('pins are validated, idempotent and survive a reload', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
+test('member lead/remove/duplicate and room duplicate preserve room invariants', () => {
+  const dir = tmp()
+  try {
+    const store = new RoomStore({ dataDir: dir })
+    const room = store.upsert({
+      name: 'ops', title: '运维', lead: 'chief',
+      bots: [
+        { name: 'chief', label: '协调', persona: '协调房间' },
+        { name: 'writer', label: '写作', persona: '写报告' },
+      ],
+    })
+    store.bindChild(room.id, 'writer', 'child-1', 3)
+    store.pinMessage(room.id, { key: 'k1', text: '保留的房间图钉' })
+
+    const lead = store.setLead(room.id, 'writer')
+    assert.equal(lead.ok, true)
+    assert.equal(lead.room.lead, 'writer')
+    assert.equal(store.setLead(room.id, 'missing').ok, false)
+
+    const copy = store.duplicateBot(room.id, 'writer')
+    assert.equal(copy.ok, true)
+    assert.equal(copy.bot.name, 'writer-copy')
+    assert.match(copy.bot.label, /副本/)
+    assert.equal(copy.bot.childId, undefined)
+    assert.equal(copy.bot.contextUsed, 0)
+
+    const removed = store.removeBot(room.id, 'writer')
+    assert.equal(removed.ok, true)
+    assert.equal(removed.room.lead, 'chief')
+    assert.equal((removed.room.bots || []).some((b) => b.name === 'writer'), false)
+    assert.equal((removed.room.bots || []).length, 2)
+
+    const roomCopy = store.duplicateRoom(room.id)
+    assert.equal(roomCopy.ok, true)
+    assert.equal(roomCopy.room.name, 'ops-copy')
+    assert.match(roomCopy.room.title, /副本/)
+    assert.equal(roomCopy.room.pins.length, 0, 'operator pins are not copied')
+    assert.equal(roomCopy.room.sessionId, undefined)
+    assert.equal((roomCopy.room.bots || []).some((b) => b.childId), false)
+
+    // A room may not be emptied; the last remaining member is protected.
+    const one = store.upsert({ name: 'solo', lead: 'chief', bots: [{ name: 'chief', persona: '独自工作' }] })
+    const denied = store.removeBot(one.id, 'chief')
+    assert.equal(denied.ok, false)
+    assert.match(denied.error, /至少保留/)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('nextCronRun finds the next matching minute and rejects impossible dates', () => {
   const base = new Date('2026-11-30T10:00:30').getTime()
   const next = nextCronRun('*/15 * * * *', base)

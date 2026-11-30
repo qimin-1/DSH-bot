@@ -138,7 +138,7 @@ test('external bot prompts carry persona/facts but never host-only tool instruct
 
   const external = botPrompt(room, '你是主 Bot。', '干活', null, { ...libCtx, external: true })
   assert.match(external, /生产环境只读/)
-  assert.match(external, /teamkit 工具不可用/)
+  assert.match(external, /teamkit tools are unavailable/)
   assert.doesNotMatch(external, /archive-search/)
-  assert.doesNotMatch(external, /调用 teamkit 工具的 member-add/)
+  assert.doesNotMatch(external, /member-add/)
 })

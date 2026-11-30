@@ -82,5 +82,5 @@ test('ContextMemory.compact honors a per-bot summary budget', () => {
   // promptBlock passes the same budget through to the injected block.
   const block = memory.promptBlock('room', 'qa', { maxChars: 260 })
   assert.ok(block.split('\n\n')[0].length <= 260)
-  assert.match(block, /【长期记忆 · 历史摘要】/)
+  assert.match(block, /\[LONG-TERM MEMORY — EARLIER SUMMARY\]/)
 })

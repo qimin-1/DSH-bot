@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-11-30 (plugin 0.27.0).
+Last reviewed: 2026-11-30 (plugin 0.29.0).
 
 ## Sources
 
@@ -77,6 +77,29 @@ verbatim.
    Role lock plus one owner per phase; handoffs use six fixed fields with
    evidence, so delegation does not collapse into narration.
 
+### 0.29 prompt and motion references
+
+| Source | What it says | How it was used |
+| --- | --- | --- |
+| Anthropic — prompt engineering for agents | A role prompt works better as concrete operating instructions than as adjectives; put stable rules in the system/role layer and the task in the user turn. | The 135 personas use Mission / How You Work / Inputs / Deliverable / Quality Gate / Collaboration / Boundaries; room instructions remain the changing layer. |
+| CAMEL — role-playing agents | One role, one job, stable boundaries; role drift appears when a prompt mixes responsibilities. | Every persona states what it owns and explicitly forbids answering for another specialist. |
+| OpenMausBot — team handoff discipline | A handoff is reviewable only when objective, artifact, evidence, status, blocker and next action are explicit. | The six-field HANDOFF is repeated in protocol, persona and discipline; empty evidence downgrades to partial. |
+| MDN — CSS `@property` | Registering a custom property gives it a type and an initial value, so it can be interpolated or animated. | `@property --pct` makes the context/task ring fill animate when the real ratio changes. |
+| MDN — `prefers-reduced-motion` | Non-essential motion should be removed or replaced; scale and translation are common vestibular triggers. | Every one of the 20 effects is disabled in the reduced-motion block; live status text and `aria-live` remain. |
+| web.dev — animation performance | Prefer `transform`/`opacity`; avoid animating layout properties; keep the main thread free. | Effects animate transforms, opacity, stroke dash and registered custom properties; no width/height/top animation was added. |
+| WAI-ARIA — live regions | Status changes that are not focus moves need a polite live region; decorative animation should be hidden from assistive tech. | Thinking bubble is `role=status`; motion layers are `aria-hidden`; existing activity/announcement regions were kept. |
+| WCAG 2.2 SC 2.2.2 — Pause, Stop, Hide | Auto-updating or moving content that starts automatically and lasts more than five seconds needs a pause/stop/hide mechanism unless it is essential. | The effects are short state transitions, not persistent auto-playing loops; the reduced-motion path removes them. |
+
+### 0.28 UI resilience references
+
+| Source | What it says | How it was used |
+| --- | --- | --- |
+| React — Error Boundaries | A class boundary with `getDerivedStateFromError` catches descendant render errors; fallback granularity should follow where an error message makes sense. | `PanelBoundary` wraps the main panel and offers retry/reload; it does not pretend to catch event-handler or async errors. |
+| MDN — `prefers-reduced-motion` | Replace or remove non-essential motion; scale/pan animations are vestibular triggers. | The existing reduced-motion block already disables transitions/animations; kept as-is and re-checked in 0.28. |
+| MDN — `forced-colors` | Forced colors replaces author colors; shadows disappear, so borders/outlines and system colors are the reliable state indicators. | A targeted `@media (forced-colors: active)` layer restores card/member/dialog borders, selected states and focus rings. |
+| WCAG 2.2 SC 2.4.11 — Focus Not Obscured | Sticky headers/footers and non-modal overlays can obscure focus; modal dialogs should take and contain focus. | Topmost `[role="dialog"]` traps Tab and receives initial focus; `:focus-visible` uses a 2px token outline. |
+| MDN — AbortController | A signal can cancel fetch and body consumption. | Not used for “stop run”: the send route is detached and the turn belongs to the host, so aborting the panel request would not cancel the bot. The UI does not claim to stop it. |
+
 ## Not adopted, and why
 
 “Not adopted” is a design decision, not an oversight. Each row names the cost that
@@ -107,6 +130,48 @@ The same reasoning applies to the external references: Anthropic, Letta, LangMem
 Mem0, OpenAI Agents SDK, OpenMausBot and ZCode are used for **patterns**, not copied
 as runtime dependencies. A pattern is adopted only when it fits this plugin's scale,
 privacy boundary and failure modes.
+
+## Group-chat response and relay references (0.30)
+
+| Source | Finding used | Result in this plugin |
+|---|---|---|
+| OpenMausBot `docs/decision-model.md` | A room has a responder policy: `Auto (Jev)` routes an un-mentioned message, `@everyone` bypasses routing, a below-threshold answer falls back to the lead, and "several members" can answer. | `room.responder` = `auto` / `lead` / `mentions` / `everyone`; explicit `@name` and `@everyone` always override the policy; `auto` uses the existing router and falls back to the lead. |
+| OpenMausBot `shared/new-room.ts` + tests | A new room can contain one bot; with one member the default responder is that member. | The create wizard has a dedicated **单 Bot** mode; a one-bot room uses `lead` and needs no synthetic Chief. |
+| OpenMausBot `server/store.ts` `roomResponders` + `server/comms.test.ts` | Mentions override the default; `@all` aliases `@everyone`; mentions-only rooms answer nothing without a tag; email/local-part prefixes and Unicode word suffixes do not count. | `lib/room-chat.js` implements the same boundaries and tests (`me@bot`, `/@bot`, `@bot中文` are not mentions). |
+| OpenMausBot `docs/verification/room-coordination.md` | Bot replies can @mention teammates; chained mentions are bounded by hop/depth and per-root request/execution caps; same-room speakers serialize. | A room fanout queue serializes turns; `relayTargets` excludes the sender and anyone who already spoke; `relayDepth` is 0–6 (default 4); max 8 turns per message. |
+| AutoGen `SelectorGroupChat` | Model-selected speakers need a selector, a repeat-speaker rule, and an explicit termination condition such as `MaxMessageTermination`. | `auto` is model-selected one speaker; `__all__` is confidence-gated; relay stops on no mention, on depth, and on a turn cap. |
+| AutoGen team tutorial | `RoundRobinGroupChat` broadcasts to all agents and runs until a termination condition; `Swarm` uses handoff messages. | `everyone` is the broadcast mode; bot-to-bot handoff is an explicit @mention, not an unbounded loop. |
+| CrewAI processes | Sequential output feeds the next task; hierarchical work delegates through a manager. | The room lead is the fallback owner; the fanout queue is sequential per room so the next bot sees the previous reply in the same room context. |
+
+What was deliberately **not** copied:
+
+- No autonomous "everyone talks forever" loop. A reply with no recognized
+  mention ends the relay.
+- No `@everyone` from a bot: that would let one reply fan out the whole room and
+  create a stampede.
+- No hidden recursion: a bot cannot re-enter the same chain; the room queue and
+  turn cap are visible in the event feed.
+- No claim that the router is calibrated for every model; the floor remains 0.6
+  and an unsure answer falls back to the lead.
+
+## Live progress visualization references (0.31)
+
+| Source | Finding used | Result in this plugin |
+|---|---|---|
+| OpenAI Agents SDK tracing (`Traces and spans`, `Default tracing`) | A run is a trace of nested spans: agent turn, model generation, tool call, and handoff, each with start/end time and parent. | The live card models route → think → tool → reply as a compact phase rail; expanded detail lists the redacted tool spans per bot with duration. |
+| Vercel AI SDK UI chatbot `Status` | `submitted` (waiting for the stream), `streaming` (chunks arriving), `ready` (done), `error` (failed) are distinct states; the UI should show a loading state and a stop/retry path. | The compact card distinguishes waiting, thinking, tool, reply, stalled, done, and error; `send-failed` is a visible terminal state, and the stall rule fires after 20 s without a work update. |
+| OpenMausBot activity/status panel | A live turn needs a visible actor, current step, elapsed time, and recent activity rather than a frozen spinner. | The default card is an ~85 px strip with a moving glyph rail (user → target), a stage ticker, elapsed time, and a pulsing heartbeat; details are behind **详情** so the transcript does not grow per turn. |
+
+What was deliberately **not** copied:
+
+- No full trace tree or nested span explorer in the chat: it would dominate the
+  conversation and duplicate the work-record drawer.
+- No streaming token-by-token transcript: DSH's `assistant/message` arrives as a
+  completed message; the card shows a bounded preview/thought tail instead.
+- No fake progress percentage: elapsed time and "no new event" are facts; a
+  made-up percent would claim knowledge the host does not have.
+- No raw chain-of-thought persistence: the thought tail is memory-only, redacted,
+  bounded to 240 characters and disappears with the live card.
 
 ## Configuration surface
 

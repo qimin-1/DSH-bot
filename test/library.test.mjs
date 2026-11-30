@@ -213,17 +213,17 @@ test('prompt injects selected facts, archive warning and lead capability', () =>
     basicInfo: [{ content: '域名已备案。' }, { content: '服务器自有。' }],
     archive: { qa: 2, qaRooms: 1 },
   })
-  assert.match(p, /【用户基础信息（系统公告 · 事实依据）】/)
+  assert.match(p, /\[USER BASIC INFORMATION — system notice, treat as factual background\]/)
   assert.match(p, /域名已备案/)
-  assert.match(p, /【用户信息库】现有 1 个房间、2 组用户问答/)
-  assert.match(p, /不是当前事实/)
-  assert.match(p, /【主 Bot 权限】/)
+  assert.match(p, /\[USER ARCHIVE\] 1 rooms and 2 user Q&A pairs exist/)
+  assert.match(p, /not current facts/)
+  assert.match(p, /LEAD AUTHORITY/)
   assert.match(p, /member-add/)
   assert.ok(p.endsWith('现在处理'))
 
   const member = botPrompt(room, '成员人设', '任务', null, { bot: 'sre', archive: { qa: 0 } })
-  assert.equal(member.includes('【主 Bot 权限】'), false)
-  assert.equal(member.includes('【用户信息库】'), false)
+  assert.equal(member.includes('LEAD AUTHORITY'), false)
+  assert.equal(member.includes('[USER ARCHIVE]'), false)
   const huge = botPrompt(room, '', 'x', null, { basicInfo: [{ content: 'x'.repeat(MAX_BASIC_CONTEXT_CHARS + 100) }] })
   assert.ok(huge.length < MAX_BASIC_CONTEXT_CHARS + TEAM_PROTOCOL.length + 300)
   assert.match(huge, /…/)

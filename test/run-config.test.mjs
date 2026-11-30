@@ -113,8 +113,24 @@ test('legacy one-line catalog personas upgrade to the structured role card', () 
       name: 'legacy', lead: 'sre',
       bots: [{ name: 'sre', persona: sre.brief }],
     })
-    assert.match(room.bots[0].persona, /【职责】/)
+    assert.match(room.bots[0].persona, /MISSION/)
     assert.equal(room.bots[0].brief, sre.brief)
+    // The 0.28 Chinese role card is deterministic and upgrades in place.
+    const oldCard = '你是「可用性工程师」，团队里的运维基础设施角色。\n\n【职责】你负责可用性与容量。\n【输入】真实指标。\n【产出】变更方案。\n【验收】有依据。\n【协作】交接六字段。\n【红线】不编造。'
+    const upgraded = store.upsert({
+      name: 'legacy', lead: 'sre',
+      bots: [{ name: 'sre', persona: oldCard, brief: '你负责可用性与容量。' }],
+    })
+    assert.match(upgraded.bots[0].persona, /MISSION/)
+    assert.equal(upgraded.bots[0].brief, sre.brief)
+    // An older catalog wording that no current hash covers still upgrades by shape.
+    const oldDuty = '你负责服务端接口、数据一致性与性能；给可运行的改动和回滚点，不绕过测试。'
+    const oneLine = store.upsert({
+      name: 'legacy', lead: 'backend',
+      bots: [{ name: 'backend', persona: oldDuty, brief: oldDuty }],
+    })
+    assert.match(oneLine.bots[0].persona, /MISSION/)
+    assert.match(oneLine.bots[0].brief, /server-side behavior/)
     // A custom persona that no longer matches the old one-line duty is kept.
     const custom = store.upsert({
       name: 'legacy', lead: 'sre',
@@ -147,20 +163,23 @@ bots:
   assert.equal(parseTemplate(badEffort).ok, false)
 })
 
-test('catalog roles are structured and the lead prompt names member-config', () => {
+test('catalog roles are structured English briefs and the lead prompt names member-config', () => {
   assert.ok(BOT_CATALOG.length >= 130)
   const sre = BOT_CATALOG.find((b) => b.name === 'sre')
-  assert.match(sre.persona, /【职责】/)
-  assert.match(sre.persona, /【输入】/)
-  assert.match(sre.persona, /【产出】/)
-  assert.match(sre.persona, /【红线】/)
-  assert.ok(sre.brief && !sre.brief.includes('【职责】'))
+  assert.match(sre.persona, /MISSION/)
+  assert.match(sre.persona, /HOW YOU WORK/)
+  assert.match(sre.persona, /INPUTS YOU NEED/)
+  assert.match(sre.persona, /DELIVERABLE/)
+  assert.match(sre.persona, /QUALITY GATE/)
+  assert.match(sre.persona, /BOUNDARIES/)
+  assert.doesNotMatch(sre.persona, /[\u3400-\u9fff]/)
+  assert.ok(sre.brief && !sre.brief.includes('MISSION'))
   assert.match(MAIN_BOT.persona, /member-config/)
-  assert.match(MAIN_BOT.persona, /绿灯/)
+  assert.match(MAIN_BOT.persona, /Green:/)
   const prompt = botPrompt({ name: 'ops', lead: 'chief', instructions: '', bots: [] }, MAIN_BOT.persona, 'go', null, { bot: 'chief' })
-  assert.match(prompt, /【团队协作规则/)
+  assert.match(prompt, /TEAM PROTOCOL/)
   assert.match(prompt, /member-config/)
-  assert.match(prompt, /HANDOFF/)
+  assert.match(prompt, /HANDOFF|Objective, Artifact, Evidence/)
 })
 
 test('router sees the responsibility brief, not the role framing', () => {

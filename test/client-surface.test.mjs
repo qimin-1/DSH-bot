@@ -24,3 +24,23 @@ test('visible product name is Bot, not the old team-room label', () => {
   assert.match(client, /'Bot'/)
   assert.match(client, /'团队协作'/)
 })
+
+test('0.28 resilience: render boundary, connection state, boot retry and forced colors', () => {
+  assert.match(client, /class PanelBoundary extends React\.Component/)
+  assert.match(client, /static getDerivedStateFromError/)
+  assert.match(client, /tk-connBanner/)
+  assert.match(client, /tk-bootErrorCard/)
+  assert.match(client, /@media \(forced-colors: active\)/)
+  assert.match(client, /focus-visible/)
+})
+
+test('0.28 collaboration: member/room actions, prompt/memory inspection, links and sparkline', () => {
+  assert.match(client, /onMemberOp/)
+  assert.match(client, /onInspect/)
+  assert.match(client, /function InspectSheet/)
+  assert.match(client, /kind === 'memory'/)
+  assert.match(client, /tk2-sparkBar/)
+  assert.match(client, /复制这条消息的链接/)
+  assert.match(client, /#tk=/)
+  assert.match(client, /Alt', '1…9'/)
+})

@@ -23,6 +23,83 @@ reachable without horizontal page scroll. Context compaction follows ZCode's
 reserve-based threshold; see “Per-bot run budget” below and
 [`docs/design-references.md`](./docs/design-references.md).
 
+**Single Bot, group chat and reply policy (0.30.0).** The create drawer now has
+three first-class modes: **单 Bot** (a one-to-one room with exactly one catalog or
+custom bot, no forced Chief), **群聊** (two or more members, optional Chief), and
+**自定义** (name + persona). Each room stores a responder policy for un-mentioned
+messages — `auto` (router picks one), `lead` (always the lead), `mentions` (only
+explicit @), or `everyone` — and a relay depth 0–6. Explicit `@name`, `@everyone`
+and `@all` always override the policy. A bot can hand a turn to a teammate by
+mentioning it in its reply; the room serializes those turns, excludes the sender
+and anyone who already spoke, and stops on the depth/turn cap, so two bots cannot
+ping-pong forever. The crowded room-header buttons are now one **设置** sheet
+(room info, policy, members, records, playbooks, exports, density, duplicate and
+delete). Prompt provenance is documented in
+[`docs/PROMPT-PROVENANCE.md`](./docs/PROMPT-PROVENANCE.md): all 135 prompts are
+original, informed by public role catalogs and the Grok Bot/OpenMausBot room
+model, not scraped or machine-translated. See
+[`PRODUCT-0.30.md`](./PRODUCT-0.30.md).
+
+**ACP scan, bot handoff and left rail (0.31.1).** The ACP scan results are no
+longer flex-shrunk to a sliver: the list is `flex:none` with its own touch
+scroll and shows every discovered agent, and the member-sheet footer keeps
+profile actions in a scrollable row with Cancel/Save pinned on their own row on
+phones. A bot that sends to another bot from inside its own turn no longer
+deadlocks the room: the host returns `{ok:true, deferred:true}`, queues the
+message and starts the teammate after the caller's turn ends, resolving both
+stored names and display labels. The deferred receipt is a string-only target
+list and the awaited result is JSON round-tripped, so DSH's lossless-JSON tool
+boundary never sees an undefined `text`; both directions were verified
+(`scout → chief` reply `B2B-FINAL-0311`). The live work card is an ~85px strip by
+default: a moving glyph rail from you to the active bot, a stage ticker
+(waiting / tool / thinking / reply), an elapsed timer and a heartbeat, with the
+detailed phase/step view behind **详情**. After 20 seconds without a work update
+it says “已 N 秒无新事件 · 仍在等待模型/工具”, so a slow provider no longer
+looks like a frozen UI. The selected room no longer repeats its title and
+`主 Bot · 值班协调 · 智能路由` header; room state and tools live in a left
+context rail, with search + **全库** pinned at its top, larger/bolder card text,
+a 34px member strip, a two-column scrolling live-activity list, and the
+shortcut/version line at the rail foot. Own-message reaction popovers flip
+right and sit above the rail (`z-index:1200`). Every delivery and resumed turn
+is bounded by a hard abort race, hooks and routines share the room queue, each
+queued chain has its own result set, quoted `@mentions` cannot redirect
+routing, and a send finishing after a room switch no longer reopens typing in
+the new room. See [`PRODUCT-0.31.md`](./PRODUCT-0.31.md).
+
+**Phone room drawer (0.32.0).** On screens up to 600px the room tabs no longer
+occupy a full row under the top bar. A compact pill in the brand row shows the
+active room and room count; tapping it opens a 300px left drawer with the same
+room rows, search, avatar, lead label and active dot. The drawer is closed by
+default and closes on room selection, the close button, the backdrop or
+`Escape`. At 390×844 the top bar drops from ~80px to ~43px and the chat grows
+from 635px to 677px tall; desktop keeps the original top strip and 844×773
+chat. See [`PRODUCT-0.32.md`](./PRODUCT-0.32.md).
+
+**English prompts, one-click ACP and motion (0.29.0).** All 135 catalog roles are now
+native English working briefs (Mission / How You Work / Inputs / Deliverable /
+Quality Gate / Collaboration / Boundaries) instead of short Chinese duty lines; the
+shared protocol, per-role discipline, fact/archive/quote/memory headers and the lead
+prompt are English too, while Chinese stays the UI language. A scanned ACP agent now
+binds with **one click**: the client runs the real `/acp/test` handshake and then
+saves the member as `agent: 'acp'` with permission `reject`, so no command/args form
+or Save press is needed; shell wrappers are refused before spawn. The panel also
+gains 20 state-driven motion effects (activity rail, boot sequence, room transition,
+arrival sweep, thinking bubble, tool-flow connector, done stamp, send ripple, toast
+stagger, ACP radar/cascade, save fill, task burst, ring/sparkline draw, error shake,
+offline beacon, sheet spring, member orbit, count-up numbers), each with a
+`prefers-reduced-motion` fallback. See [`PRODUCT-0.29.md`](./PRODUCT-0.29.md).
+
+**Resilience and collaboration (0.28.0).** The panel now has a render error boundary,
+an offline/stale-data banner, a first-load retry card, high-contrast support and a real
+modal focus trap. Members can be promoted to lead, duplicated with a fresh child, or
+removed with confirmation; rooms can be duplicated without copying live sessions or
+operator pins. A read-only prompt preview and long-term memory inspector expose what a
+bot actually receives, the context card shows the last 12 compaction ratios, and a
+message link (`#tk=<room>:<rowKey>`, never the auth query) opens the room and flashes
+the target row. Alt+1…9 and `[`/`]` switch rooms. The 20-item ledger is
+[`PRODUCT-0.28.md`](./PRODUCT-0.28.md); the 0.23 60-item ledger is now a
+machine-checked regression surface in `test/product-ledger.test.mjs` (60/60 present).
+
 ## 0.23 product pass — 60 UI/UX and API improvements
 
 0.23.0 is a deliberate product pass on top of 0.22.0. The full ledger with per-item
@@ -79,13 +156,13 @@ is a thin kit on top:
   are spawned/resumed as named in-process subagents of that root. The room body's
   instructions are prepended to every bot turn (fresh or resumed), so editing them
   applies immediately instead of leaving a child on stale context.
-- **A main bot, always** — every room created through the panel, a template or a tool
-  import carries a lead. The import drawer prepends the catalog's `chief` (“主 Bot”)
-  when the picked roster has none, a template without `lead` falls back to the first
-  bot, and the main bot's prompt states that it may add members with the
-  `member-add` tool. Existing rooms are normalized on load, so an old `rooms.json`
-  gains a lead instead of showing a room nobody owns.
-- **Per-bot model route** — each bot (including the auto-added main bot) can pin
+- **A lead, not always a Chief** — every room has a lead, but a single-bot room's
+  lead is its only bot. The group mode may include the catalog's `chief` (“主
+  Bot”) or not; a template without `lead` falls back to the first bot. The lead's
+  prompt states that it may add members with the `member-add` tool. Existing
+  rooms are normalized on load, so an old `rooms.json` gains a lead instead of
+  showing a room nobody owns.
+- **Per-bot model route** — each bot (including the optional main bot) can pin
   `provider` + `model` at creation or later from its avatar. A blank pair inherits the room/session model, a model alone inherits
   the provider, and a provider without a model is rejected before it reaches DSH.
   Changing the persona or route clears that bot's stored child so the next turn spawns
@@ -139,8 +216,10 @@ is a thin kit on top:
   `扫描本机 agent` walks `PATH` plus the usual install directories, lists known ACP
   adapters with their detected absolute path and version (probed only on an explicit
   scan, never on page load), and lists other `*acp*` executables as name-only
-  candidates. Picking one fills the command/args/env names; the static presets remain
-  as fallback hints rather than the only choices.
+  candidates. Clicking one runs the real handshake and saves the binding in one step;
+  the command/args/env form remains for diagnosis and manual overrides, but it is no
+  longer required for a discovered agent. The static presets remain as fallback hints
+  rather than the only choices.
 - **DSH-wide shared context bank** — one bank for **every DSH agent**, not only team
   bots: normal conversations, the Super Agent and Bot rooms all read the same
   `$DSH_HOME/context-bank/library.json` (a legacy `teamkit/library.json` is copied once
@@ -178,12 +257,14 @@ A page in the main column plus a row in the sidebar's More menu:
 - **Top bar** — the brand block keeps the room/member counts; the room list moved out
   of the left rail and became a horizontal tab strip in the same header, so switching
   rooms costs no vertical workspace. The left chevron collapses the strip to the active
-  tab (remembered for the session). The filter field, `导入模板` and the far-right
-  `刷新` keep their previous relative order; the import drawer still opens over the
-  page.
-- **Workspace** — the room display title + `主 Bot · <label>` line, member cards, a
-  library button and an add-member button in the header, delete behind an inline
-  confirm, and two tabs:
+  tab (remembered for the session). The right side keeps the room filter, a single
+  `新建` menu (new task, new room/import, add member, work log, refresh) and no
+  separate import/refresh icons; the drawer opens over the page.
+- **Workspace** — the room display title + lead/member/policy line, the 动态/任务板
+  tabs and one **设置** sheet. The sheet holds room title/goal/instructions, the
+  responder policy, relay depth, add member, basic-info/user library, work records,
+  playbooks, density, Markdown/JSON/HTML export, duplicate, copy link, refresh and
+  delete (behind a second click). The old header icon row is gone.
   - *动态*: a conversation — your message on the right, the bot's answer on the left
     with avatar, routing decisions as centered chips, system changes as muted rows,
     and date separators. Type `@` to pick a teammate inline (↑/↓, Enter/Tab, Esc;
@@ -212,7 +293,8 @@ A page in the main column plus a row in the sidebar's More menu:
   native section shows the three run fields with the 1,000,000 / 110,000 / 中 defaults,
   validates their ranges, and notes when the requested effort is not offered by the
   selected model. In ACP mode a `扫描本机 agent` row lists what was actually found on
-  the host, with a warning for shell-wrapper `.cmd` files. The card shows
+  the host, with a warning for shell-wrapper `.cmd` files; clicking a result performs
+  the handshake and binds it without a second Save. The card shows
   `跟随房间模型`, `provider / model`, or `ACP · <preset>` plus an `ACP` badge; the lead
   carries a `主 Bot` badge (suppressed when the label itself is “主 Bot”, so it never
   reads “主 Bot 主 Bot”). The sheet's `测试连接` starts and immediately closes an ACP
@@ -239,35 +321,34 @@ A page in the main column plus a row in the sidebar's More menu:
   container query (chat would fall under 440px); headers and the kanban stay full-width
   at every size.
 - **History and export** — the transcript pages backwards through the room log while
-  older records remain (`加载更早的消息`, scroll position preserved), and the header's
-  download button writes the room as Markdown (rotated `.1` generation first, then the
-  live log: metadata, room instructions, quoted messages, route decisions, system
-  rows). The same action is in the command palette. A history button next to it opens
-  **工作记录**: each finished turn/routing step is one expandable row with member,
-  status, duration, step count and the redacted step labels, newest first.
+  older records remain (`加载更早的消息`, scroll position preserved), and the settings
+  sheet's export actions write the room as Markdown, JSON or HTML (rotated `.1`
+  generation first, then the live log: metadata, room instructions, quoted messages,
+  route decisions, system rows). The same Markdown action is in the command palette.
+  The settings sheet's 工作记录 action opens each finished turn/routing step as one
+  expandable row with member, status, duration, step count and the redacted step
+  labels, newest first.
 - **Density** — cozy/compact spacing for the top bar, bubbles, member cards, task cards,
-  composer and kanban, persisted in localStorage.
+  composer and kanban, persisted in localStorage and switched from the settings sheet.
 - **Keyboard** — `Ctrl/⌘+K` command palette, `/` focuses the composer, `?` opens a
   shortcut sheet (also in the footer and palette), `Esc` closes overlays/reply, Enter
   sends and Shift+Enter breaks the line.
 - **First-load skeleton** — the room strip/work geometry renders as placeholders until
   rooms resolve, so no empty frame or “no rooms” flash appears first.
-- **Bot library** — the import drawer has a 135-bot roster across 11 categories
-  (engineering, ops, data, research, content, growth/marketing, design, product,
-  security, business, personal). Search, filter, pick from the library; a room accepts
-  up to 200 bots and the counter warns above 20, where the router prompt keeps names
-  but drops personas (the peer roster's full-line cut-off). The first pick is the lead
-  and 生成模板 writes a normal validated template for review before install. Bots have
-  a Chinese `label` for every panel surface while the internal `name` stays an ASCII
-  slug for DSH's agent grammar. The drawer opens with the first starter already
-  filled, so it never presents a blank editor. Seven starters cover ops, research,
-  content, an engineering squad, a growth/SEO desk, competitor watch and video
-  repurposing.
-- **Playbooks** — when a room was imported with playbooks, a book button in the
-  header opens 流程: numbered steps plus `交给 <lead>`. Running one sends a bounded
-  structured prompt to the lead (step list, per-step reporting, human-confirmation
-  boundary); delivery is detached and the live strip opens immediately. Rooms
-  without playbooks do not show the button.
+- **Bot library and new-room modes** — the drawer has a 135-bot roster across 11
+  categories (engineering, ops, data, research, content, growth/marketing, design,
+  product, security, business, personal). Search, filter and pick; a room accepts up
+  to 200 bots and the counter warns above 20, where the router prompt keeps names but
+  drops personas (the peer roster's full-line cut-off). `单 Bot` creates a one-member
+  room immediately, `群聊` creates a group with an optional Chief, and `自定义` creates
+  one bot from a name and persona. The first selected bot is the lead. `生成模板`
+  remains for review/editing. Bots have a Chinese `label` for every panel surface
+  while the internal `name` stays an ASCII slug for DSH's agent grammar.
+- **Playbooks** — when a room was imported with playbooks, the settings sheet exposes
+  流程: numbered steps plus `交给 <lead>`. Running one sends a bounded structured prompt
+  to the lead (step list, per-step reporting, human-confirmation boundary); delivery
+  is detached and the live strip opens immediately. Rooms without playbooks do not
+  show the action.
 - **Seam footer** — live dots for llm / subagents / agentTeams / sessionController /
   workspaceRegistry.
 
@@ -407,7 +488,7 @@ bridge for shell-only agents; it is not a second store.
 `GET /api/teamkit/status`, `GET /api/teamkit/work?room=`,
 `POST /api/teamkit/import`, `POST /api/teamkit/preview`,
 `POST /api/teamkit/room`, `POST /api/teamkit/bot`, `POST /api/teamkit/acp/test`,
-`POST /api/teamkit/member`,
+`POST /api/teamkit/member`, `POST /api/teamkit/prompt`, `GET /api/teamkit/memory`,
 `GET|POST /api/teamkit/basic-info`, `GET|POST /api/teamkit/archive`,
 `POST /api/teamkit/send`, `POST /api/teamkit/remove`, `GET /api/teamkit/events`,
 `GET /api/teamkit/export?format=md|json|html`, `GET /api/teamkit/metrics`,
@@ -457,8 +538,13 @@ adapter names. `/api/teamkit/model?provider=&model=` reads
 `reasoningEfforts` and the default effort, or a generic failure. `/api/teamkit/acp/test`
 takes `{ acp }` and performs only the initialize +
 `session/new` handshake. `/member` accepts
-`{ room, bots: [{ bot|name, label?, persona?, provider?, model? }] }` (or one `bot`);
-`/room` accepts `{ room, instructions?, title?, goal? }`. `/basic-info` GET takes an
+`{ room, bots: [{ bot|name, label?, persona?, provider?, model? }] }` (or one `bot`) for
+`op: 'add'`; `op: 'lead' | 'duplicate' | 'remove'` takes one `bot` and returns the
+updated room (the last member cannot be removed). `/room` accepts
+`{ room, instructions?, title?, goal? }`; `{ room, op: 'duplicate' }` copies the room's
+structure without live sessions or pins. `/prompt` takes `{ room, bot, message? }` and
+returns the exact `botPrompt` text plus lengths; `/memory?room=&bot=` returns the
+read-only per-bot summary, up to 10 recent exchanges, folded and compaction counts. `/basic-info` GET takes an
 optional `room`; POST uses `op: 'add' | 'update' | 'delete' | 'select'` with
 `id`/`title`/`content`/`category`/`ids`, and `delete` requires `confirm: true`.
 `/archive` GET takes `q`/`room`/`offset`/`limit` (50 default, 200 hard cap); POST uses
@@ -507,6 +593,11 @@ alternative) and public design systems, rather than picked by feel:
 | Router persona / instruction cap | 200 / 4,000 chars | OpenMausBot `ROSTER_ABOUT_MAX = 200`, `ABOUT_ME_MAX = 4,000` |
 | Event page clamp | 200 | OpenMausBot `MESSAGE_PAGE_MAX = 200` |
 | Route floor | 0.6, configurable | No universal similarity cut-off: semantic-router v1 ships calibrated confidence; a weak pick falls back to the lead |
+| Context sparkline window | 12 compactions | One quarter of the 50-row event page, enough to show direction without crowding the card; a UI trend display, not an all-time metric |
+| Memory inspector recent rows | 10 | The API returns at most 10 recent exchanges for a readable drawer; storage keeps up to 40 (`contextKeepExchanges` still controls what is injected) |
+| Toast bottom offset | `max(18px, env(safe-area-inset-bottom))` | iOS/Android safe-area convention; keeps the last toast above the home indicator |
+| Dialog focus scope | topmost `[role="dialog"]` | WCAG 2.2 SC 2.4.11 (focus not obscured) and the React dialog focus pattern; Tab is trapped, Shift+Tab wraps |
+| Forced-colors borders | 1px `CanvasText` / 2px `Highlight` | MDN forced-colors guidance: shadows are removed, so borders/outlines and system colors carry state |
 
 ### Bot roster provenance
 
@@ -601,3 +692,14 @@ plugin input guard, not a peer-derived product limit.
 - A corrupt `rooms.json` is never overwritten: at startup it is moved to
   `rooms.json.corrupt-<ts>` and the store starts empty; a corrupting external edit
   during a run keeps the last good in-memory rooms and the next write repairs the file.
+- Prompt preview (`/prompt`) renders the same `botPrompt` inputs with the message you
+  type (empty by default); it is not a live model call and does not show an in-flight
+  turn's exact prompt. Memory inspection (`/memory`) is read-only; deleting a member
+  leaves its memory file on disk for audit.
+- Duplicating a room copies bots, instructions, routines, playbooks and selected facts,
+  but not pins, live child/session ids or transcripts. Duplicating a member copies
+  persona and run settings but starts with a fresh child and zero context usage.
+- The context sparkline uses the current event window (last 12 `context-reset` rows),
+  so it is a recent trend, not an all-time history chart. The render boundary catches
+  render errors only; event-handler and async failures are handled by the connection
+  banner and form errors instead.

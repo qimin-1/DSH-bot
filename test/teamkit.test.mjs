@@ -96,9 +96,11 @@ test('built-in bot roster covers peer role families and is importable', () => {
   for (const bot of BOT_CATALOG) {
     assert.match(bot.name, /^[a-z][a-z0-9-]{0,31}$/)
     assert.ok(bot.label && bot.persona && bot.categoryLabel)
-    // Every persona states a boundary, not just a job title.
-    assert.ok(bot.persona.length >= 30, bot.name)
-    assert.match(bot.persona, /不|必须|先|未|拒绝|禁止/, bot.name)
+    // Every persona is a substantial English brief with a boundary, not a job title.
+    assert.ok(bot.persona.length >= 1200, bot.name + ' persona length ' + bot.persona.length)
+    assert.doesNotMatch(bot.persona, /[\u3400-\u9fff]/, bot.name + ' persona must be English')
+    assert.match(bot.persona, /MISSION[\s\S]*BOUNDARIES/, bot.name)
+    assert.match(bot.persona, /Never (send|fabricate)/, bot.name)
   }
   const md = roomTemplateFromBots('team-probe', 'backend', BOT_CATALOG.slice(0, 6), '只做真实工作')
   const parsed = parseTemplate(md)
@@ -222,7 +224,7 @@ test('room instructions reach every bot turn, not just the room view', () => {
   const room = { instructions: '生产运维协作；删除与发布必须人工确认。' }
   const p = botPrompt(room, '你负责值班', '现在查一下 5xx')
   assert.ok(p.startsWith('你负责值班\n\n'))
-  assert.match(p, /【房间说明 · 每轮生效，优先于历史对话】/)
+  assert.match(p, /\[ROOM INSTRUCTIONS — applies every turn, takes priority over chat history\]/)
   assert.match(p, /生产运维协作/)
   assert.ok(p.endsWith('现在查一下 5xx'))
   // A resumed child gets the same current instructions without its persona.
@@ -232,7 +234,7 @@ test('room instructions reach every bot turn, not just the room view', () => {
   // No room instructions: the persona comes first, the shared team protocol
   // follows, and the task remains last.
   const bare = botPrompt({}, 'persona', 'task')
-  assert.ok(bare.startsWith('persona\n\n【团队协作规则'))
+  assert.ok(bare.startsWith('persona\n\nTEAM PROTOCOL'))
   assert.ok(bare.endsWith('task'))
   // An edit is visible on the very next turn (the stale-context fix).
   assert.match(botPrompt({ instructions: '新的口径' }, '', 'task'), /新的口径/)
@@ -246,7 +248,7 @@ test('a quoted message reaches the prompt and is bounded', () => {
   assert.equal(normalizeQuote(room, { bot: 'seo', text: '   ' }), null)
   assert.equal(normalizeQuote(room, null), null)
   const p = botPrompt(room, 'persona', '继续', q)
-  assert.match(p, /【引用 SEO 策略】/)
+  assert.match(p, /\[QUOTED MESSAGE FROM SEO 策略\]/)
   assert.match(p, /原话：先看证据。/)
   assert.ok(p.endsWith('继续'))
   // A 2,000-character quote is cut to the 1,000-character prompt bound.
