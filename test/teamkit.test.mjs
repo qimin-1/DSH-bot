@@ -134,7 +134,7 @@ test('parses a JSON team template', () => {
 test('rejects credentials and operator addresses in templates', () => {
   assert.equal(looksForbidden('key sk-abcdefghijklmnop'), true)
   assert.equal(looksForbidden('password = hunter2'), true)
-  assert.equal(looksForbidden('host 192.168.50.5'), true)
+  assert.equal(looksForbidden('host 10.0.0.5'), true)
   assert.equal(looksForbidden('Bearer abcdefghijkl'), true)
   assert.equal(looksForbidden('plain persona text'), false)
   const bad = GOOD.replace('You coordinate the room and delegate.', 'use sk-abcdefghijklmnop')

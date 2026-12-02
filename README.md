@@ -284,13 +284,16 @@ is a thin kit on top:
   becomes a visible `send-failed` with a redacted one-line diagnostic. Templates and the
   `member-add` tool can never carry an ACP command: imported content is untrusted, so
   only the authenticated bot sheet/API may choose an executable. The sheet's
-  `扫描本机 agent` walks `PATH` plus the usual install directories, lists known ACP
-  adapters with their detected absolute path and version (probed only on an explicit
-  scan, never on page load), and lists other `*acp*` executables as name-only
-  candidates. Clicking one runs the real handshake and saves the binding in one step;
-  the command/args/env form remains for diagnosis and manual overrides, but it is no
-  longer required for a discovered agent. The static presets remain as fallback hints
-  rather than the only choices.
+  `扫描本机候选` walks `PATH` plus common user/version-manager/global bin directories
+  (bounded, non-recursive, plus the optional `agentDirs` config) and lists only the
+  known ACP launch recipes that really exist as files for the DSH service user. It
+  is stat-only: no `--version` probe, no generic `*acp*` filename matching, and no
+  claim of ACP support until the explicit handshake succeeds. Each row is labelled
+  本机候选 and becomes ACP 已验证 only after the click-to-bind handshake succeeds;
+  wrapper scripts are shown but not bindable. The old static preset picker is gone;
+  the command/args/env form remains under 高级：手动绑定 for diagnosis and commands
+  the scan cannot find. `agentDirs` adds deployment-specific non-recursive
+  directories without widening the default scan.
 - **DSH-wide shared context bank** — one bank for **every DSH agent**, not only team
   bots: normal conversations, the Super Agent and Bot rooms all read the same
   `$DSH_HOME/context-bank/library.json` (a legacy `teamkit/library.json` is copied once
@@ -363,7 +366,7 @@ A page in the main column plus a row in the sidebar's More menu:
   child or ACP session exists); clicking the body picks it as the send target. The
   native section shows the three run fields with the 1,000,000 / 110,000 / 中 defaults,
   validates their ranges, and notes when the requested effort is not offered by the
-  selected model. In ACP mode a `扫描本机 agent` row lists what was actually found on
+  selected model. In ACP mode a `扫描本机候选` row lists what was actually found on
   the host, with a warning for shell-wrapper `.cmd` files; clicking a result performs
   the handshake and binds it without a second Save. The card shows
   `跟随房间模型`, `provider / model`, or `ACP · <preset>` plus an `ACP` badge; the lead
@@ -670,7 +673,7 @@ alternative) and public design systems, rather than picked by feel:
 | Router full-line cut-off / warning | 20 | OpenMausBot `ROSTER_FULL_MAX = 20` (names for all, personas for the first 20) |
 | Message length | 20,000 chars | OpenMausBot `BOT_API_MAX_MESSAGE_CHARS = 20,000` |
 | Page size / hard cap | 50 / 200 | OpenMausBot `DEFAULT_PAGE = 50`, `MESSAGE_PAGE_MAX = 200` |
-| Spawn turn timeout | 5 min | OpenMausBot `DEFAULT_ROOM_TURN_TIMEOUT_MINUTES = 5` |
+| Native/ACP turn timeout | 1 h default, 1 min–4 h configurable | Temporal-style durable pause: budget expiry preserves the child and original task for explicit resume instead of replaying automatically |
 | Toast duration | 5 s | OpenMausBot `NoticeCard` 5 s, `ShareBotButton` 6 s |
 | Context rail width | 320 px | OpenMausBot side panels are designed at 320 px beside a 440 px chat |
 | Narrow layout | 768 px | Tailwind `md` breakpoint (768 px), used by the peer phone layout |
@@ -720,17 +723,23 @@ plugin input guard, not a peer-derived product limit.
   that is a deliberate v2, not a silent gap.
 - The model catalog is advisory, not a guarantee: DSH can list a provider/model whose
   upstream credential or route still fails. The failure is surfaced with the pinned
-  route and the child is cleared; pick another id or clear the route.
+  route and the native child/checkpoint are paused for explicit resume; pick another
+  id or clear the route deliberately rather than losing the old session on timeout.
 - The user-information library is deterministic substring search over room/question/
   answer, not embeddings or semantic recall. That keeps the plugin dependency-free and
   the archive inspectable; a room's prompt gets only counts plus an instruction to
   query, never the whole archive.
 - Basic-info selection is stored per room; deleting a library entry leaves an id that
   simply resolves to nothing, so a stale selection never breaks a turn.
-- `sendTimeoutMs` (default 5 minutes) bounds a **spawned** turn end to end (the signal
-  stays attached to the Activation). For a **resumed** bot it bounds inbox acceptance
-  only: DSH runs the resumed turn in the child session and the answer arrives later as
-  a `reply` event.
+- `sendTimeoutMs` (default 1 hour, allowed 1 minute–4 hours) bounds each native/ACP
+  turn end to end. The same effective value is returned by `/status` and drives the
+  panel's pending/progress display. On timeout the native child is not discarded:
+  the original task, error, timestamps and child id become a durable paused
+  checkpoint in `rooms.json`. `POST /api/teamkit/resume` (or the member sheet's
+  继续任务 button) explicitly queues a continuation prompt on that child; success
+  clears the checkpoint. Startup never auto-replays a paused side-effecting task.
+  ACP cancellation still closes its process, so ACP resume means a new process with
+  the original task/artifacts, not a promise of agent-specific transcript loading.
 - **ACP needs a real agent on the same machine and a working login for the host's
   service user.** Hermes Agent (`hermes acp`) and the other presets are commands, not
   bundled runtimes. If DSH runs as a service user that differs from the one holding

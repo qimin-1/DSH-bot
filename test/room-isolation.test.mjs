@@ -84,7 +84,7 @@ test('live chief turns are hard-bound to their room and cannot use supervisor', 
     assert.match(probe.error, /eng-squad/)
     const parsed = JSON.parse(sent.body.results[0].text)
     assert.equal(parsed.deniedSuper.ok, false)
-    assert.match(parsed.deniedSuper.error, /只有全局唯一的超级 Bot/)
+    assert.match(parsed.deniedSuper.error, /只有全局唯一的总 Bot/)
     // No cross-room message reached the other room's event log.
     const events = fs.readFileSync(path.join(dir, 'events.jsonl'), 'utf8')
     const foreign = events.split('\n').filter(Boolean).map((l) => JSON.parse(l))

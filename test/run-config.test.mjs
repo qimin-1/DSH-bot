@@ -195,7 +195,7 @@ test('router sees the responsibility brief, not the role framing', () => {
   assert.ok(!prompt.includes('你是「可用性工程师」'))
 })
 
-test('agent discovery lists real executables and never probes generic names', async () => {
+test('agent discovery lists known candidates and excludes generic ACP-named files', async () => {
   const dir = tmp()
   try {
     const hermes = path.join(dir, 'hermes')
@@ -207,14 +207,16 @@ test('agent discovery lists real executables and never probes generic names', as
     const h = scan.agents.find((a) => a.id === 'hermes')
     assert.ok(h, 'hermes should be discovered')
     assert.equal(h.acpLikely, true)
+    assert.equal(h.verification.state, 'unverified')
+    assert.equal(h.launchable, true)
+    assert.ok(h.key.endsWith(hermes))
     assert.deepEqual(h.args, ['acp'])
-    const g = scan.agents.find((a) => a.generic)
-    assert.ok(g, 'generic acp executable should be listed')
-    assert.equal(g.probeable, false)
+    assert.equal(scan.agents.some((a) => a.generic || /custom-acp/.test(a.path)), false)
+    assert.equal(scan.scope, 'dsh-service-user')
     const rediscovered = scanAgents({ path: dir + path.delimiter + dir, extraDirs: [] })
     assert.equal(rediscovered.agents.filter((a) => a.id === 'hermes').length, 1)
     const noProbe = await discoverAgents({ path: dir, extraDirs: [], probe: false })
     assert.equal(noProbe.ok, true)
-    assert.ok(noProbe.agents.length >= 2)
+    assert.equal(noProbe.agents.length, 1)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

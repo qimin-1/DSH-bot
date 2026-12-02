@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.40.0 — 2026-12-02
+
+Long-turn recovery, a simpler honest ACP picker, and a full-screen real work view.
+
+- **Native turns no longer self-destruct at 120 seconds.** The bundle now agrees with
+  the code at a 1-hour default (bounded 1 minute–4 hours), `/status` exposes the real
+  value, and the panel uses it. Timeout/empty-stop paths preserve `childId`, write a
+  durable paused checkpoint, and offer 继续任务 instead of silently starting over.
+  Resume is explicit (never an automatic side-effect replay after restart); the
+  continuation prompt asks the same child to inspect completed work and avoid repeats.
+- **The supervisor is 总 Bot and sits at the top of the room rail.** Its left column
+  now shows real room/member/task totals and per-room in-progress counts loaded from
+  each room's task board, rather than a thin room-only list.
+- **Member settings are mouse-operable.** Prompt/memory/member actions are a visible
+  wrapping tool grid in the sheet body, not a horizontally scrolling footer. The
+  member-list toggle has clear button chrome and a visible target-selection hint.
+  The current room title is horizontally and vertically centred in the header.
+- **ACP discovery is evidence-based.** The main flow has no static preset dropdown or
+  generic `*acp*` filename clutter. It lists known launch recipes actually visible to
+  the DSH service account, expands common version-manager directories, supports
+  bounded `agentDirs`, reports directory count/truncation/read errors, and treats the
+  real initialize + session/new handshake—not `--version`—as proof. Manual binding is
+  retained under 高级 for commands discovery cannot find.
+- **Work is a full-screen live view.** A new run opens the real event-backed theater;
+  it shows route/thinking/tool/reply stages, all participating bots, live counters,
+  recent real steps and a focus-change handoff animation. The layout has no internal
+  page scroll, supports Esc/focus trapping/background scroll lock, respects reduced
+  motion, and renders through a DOM portal so DSH chrome and ancestor stacking
+  contexts cannot cover or clip it. The inline card remains available after 缩小.
+
 ## 0.39.0 — 2026-12-02
 
 Room isolation, a real supervisor workbench, and a second full audit.

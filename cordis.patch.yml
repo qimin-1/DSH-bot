@@ -4,10 +4,11 @@
       config:
         dataDir: ''
         workspace: ''
+        agentDirs: []
         routeFloor: 0.6
         routeProvider: ''
         routeModel: ''
-        sendTimeoutMs: 120000
+        sendTimeoutMs: 3600000
         tickMs: 60000
         routinesEnabled: true
         hookSecret: ''

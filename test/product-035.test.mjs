@@ -37,7 +37,7 @@ test('0.37 workbench header uses real room and work state', () => {
   assert.match(client, /activeBots\.has\(b\.name\)/)
   assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
   assert.match(client, /workMeta && workMeta\.queue > 0/)
-  assert.match(client, /work\.length \? h\(WorkCard, \{ work, labelOf, meta: workMeta \}\) : null/)
+  assert.match(client, /work\.length \? h\(WorkCard, \{ work, labelOf, meta: workMeta, turnTimeoutMs \}\) : null/)
   assert.doesNotMatch(client, /body\.push\(h\(WorkCard/)
   assert.match(client, /onClick: \(\) => openBotSheet\(b\)/)
   assert.match(client, /onClick: \(\) => setTab\('tasks'\)/)

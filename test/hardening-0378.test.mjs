@@ -26,10 +26,12 @@ test('0.37.8 removing a room cancels its queue and settles its chains', () => {
 test('0.37.8 timer and listener callbacks cannot kill the host', () => {
   // The relay timeout wraps its persistence work in try/catch and always
   // resolves the waiter.
-  const timer = index.slice(index.indexOf('cfg.sendTimeoutMs + 10000') - 900)
+  const timerStart = index.indexOf('const timer = waiter')
+  const timer = index.slice(timerStart, timerStart + 1600)
   assert.match(timer, /try \{/)
-  assert.match(timer, /resolveWaiter\(\{ ok: false, error: 'relay turn timed out', timeout: true \}\)/)
-  assert.match(index, /try \{ store\.clearChild\(w\.room\.id, w\.bot\) \} catch/)
+  assert.match(index, /resolveWaiter\(paused\)/)
+  assert.match(index, /store\.setPendingTurn\(w\.room\.id, w\.bot, paused\)/)
+  assert.doesNotMatch(timer, /store\.clearChild\(/)
 })
 
 test('0.37.8 a delivered reply is never reclassified by a memory failure', () => {

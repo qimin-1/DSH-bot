@@ -154,7 +154,7 @@ test('panel wiring: supervisor entry, isolated notes view and real token usage',
   assert.match(client, /function SuperPanel\(\{ onClose \}\)/)
   assert.match(client, /API \+ '\/superbot'/)
   assert.match(client, /room: 'supervisor', bot: 'atlas'/)
-  assert.match(client, /超级 Bot：全局唯一，可跨房间协调/)
+  assert.match(client, /总 Bot：全局唯一，可跨房间协调/)
   // Context rows show real tokens, not a rounded 0% for a 1M window.
   assert.match(client, /title: p \+ '% · ' \+ fmtTokens\(b\.contextUsed\)/)
   assert.match(client, /fmtTokens\(b\.contextUsed\)\)\)/)

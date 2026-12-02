@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-11-30 (plugin 0.29.0).
+Last reviewed: 2026-12-02 (plugin 0.40.0).
 
 ## Sources
 
@@ -118,6 +118,18 @@ made it a bad fit and the condition that would make it worth revisiting.
 | A second agent runtime inside the plugin | DSH already provides native subagents; shipping another orchestrator duplicates lifecycle, permissions and cancellation logic. | Two runtimes to secure and debug | DSH's native subagent API cannot express a required capability |
 | Fixed department org chart / role-play decoration | The catalog is a menu, not a mandated hierarchy; rooms should be assembled per task. Decorative role-play adds tokens without changing behavior. | Rigid teams, bloated prompts | A specific recurring workflow proves a fixed roster is faster |
 | Auto-publish / auto-send / full autonomy | External actions are irreversible and reputation-bearing; the plugin deliberately stops at approval. | Data loss, wrong public posts, payments, permission changes | Never as a default; only a narrow, allowlisted action with an explicit per-action approval |
+
+### 0.40 long-turn and live-work references
+
+| Source | What it says | How it was used |
+| --- | --- | --- |
+| Temporal — durable execution | Record step history outside worker memory and restore state after a crash. | Native timeout keeps the child id and original task in a durable paused checkpoint; resume is explicit, never automatic replay. https://docs.temporal.io/temporal |
+| Nielsen Norman Group — progress indicators | Give immediate feedback, show completed/current-step detail, and do not fabricate progress. | The full-screen work view uses real route/session/tool/reply events, elapsed time and real step counts; moving glyphs carry no invented percentage. https://www.nngroup.com/articles/progress-indicators/ |
+
+For ACP, only the real `initialize` + `session/new` handshake proves protocol support.
+A filename, known recipe or `--version` output proves neither ACP nor working
+credentials. The 0.40 picker therefore labels real files as unverified candidates
+until the bind handshake succeeds, and keeps arbitrary manual commands in 高级.
 | Loading all 135 bots into every room | Routing and prompt cost grow with roster size; most rooms need 3–8 roles. | Slow routing, diluted responsibility | A large room is explicitly needed and the operator accepts the cost |
 | Every bot reading every other bot's full transcript | Raw transcripts are large and leak cross-role context; HANDOFF artifacts and the shared bank are the intended interfaces. | Context bloat, accidental disclosure | A specific audit/debug view, read-only and operator-initiated |
 | ZCode's fixed 21K reserve / 13K buffer for every bot | Those constants assume a coding agent with a 32K–128K output budget. A team bot may have a 1,600-token window, where a fixed 21K reserve would exceed the whole window. | Compaction never triggers, or triggers immediately | Only if every bot is guaranteed a ≥100K window; the scaled floors already match ZCode there |
