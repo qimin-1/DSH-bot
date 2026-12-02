@@ -48,9 +48,10 @@ test('member lead/remove/duplicate and room duplicate preserve room invariants',
     store.bindChild(room.id, 'writer', 'child-1', 3)
     store.pinMessage(room.id, { key: 'k1', text: '保留的房间图钉' })
 
+    // The coordinator is fixed: no member can be promoted over chief.
     const lead = store.setLead(room.id, 'writer')
-    assert.equal(lead.ok, true)
-    assert.equal(lead.room.lead, 'writer')
+    assert.equal(lead.ok, false)
+    assert.equal(store.byName('ops').lead, 'chief')
     assert.equal(store.setLead(room.id, 'missing').ok, false)
 
     const copy = store.duplicateBot(room.id, 'writer')
@@ -74,11 +75,11 @@ test('member lead/remove/duplicate and room duplicate preserve room invariants',
     assert.equal(roomCopy.room.sessionId, undefined)
     assert.equal((roomCopy.room.bots || []).some((b) => b.childId), false)
 
-    // A room may not be emptied; the last remaining member is protected.
+    // The fixed coordinator is protected even before the one-member rule runs.
     const one = store.upsert({ name: 'solo', lead: 'chief', bots: [{ name: 'chief', persona: '独自工作' }] })
     const denied = store.removeBot(one.id, 'chief')
     assert.equal(denied.ok, false)
-    assert.match(denied.error, /至少保留/)
+    assert.match(denied.error, /固定协调者/)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

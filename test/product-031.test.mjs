@@ -21,7 +21,7 @@ test('0.31 keeps the ACP scan results visible and scrollable', () => {
 test('0.31 turns a bot-to-bot send into a deferred handoff', () => {
   const index = read('lib/index.js')
   assert.match(index, /const callerTurn = activeCallerTurn\(workBySession, exec && exec\.agent\)/)
-  assert.match(index, /void queueFanout\(room, names, a\.message, null, \{ dispatch: true \}\)/)
+  assert.match(index, /void queueFanout\(room, names, a\.message, null, \{ dispatch: true, parentChain: callerTurn\.chain \|\| null \}\)/)
   assert.match(index, /deferred: true, queued: true/)
   // A deferred tool value is normalised at the boundary: string targets only,
   // and the awaited result is round-tripped so `text: undefined` cannot make
@@ -36,16 +36,19 @@ test('0.31 turns a bot-to-bot send into a deferred handoff', () => {
 
 test('0.31 live card is compact with a data-flow and stall indicator', () => {
   const client = read('lib/client.js')
-  assert.match(client, /tk-flowRail/)
-  assert.match(client, /tk-liveTicker/)
+  // 0.33 renamed the visual layer (tk4-) but kept the 0.31 contract: a compact
+  // card, a moving glyph rail, a stall indicator, and detail rows behind a toggle.
+  assert.match(client, /tk4-flowRail/)
+  assert.match(client, /tk4-ticker/)
   assert.match(client, /tk-liveDots/)
   assert.match(client, /data-stalled/)
   assert.match(client, /无新事件 · 仍在等待模型/)
   assert.match(client, /思考 · /)
   assert.match(client, /输出 · /)
-  // Detail rows are behind the toggle; the default card does not render them.
-  assert.match(client, /const \[expanded, setExpanded\] = useState\(false\)/)
-  assert.match(client, /expanded \? h\('div', \{ className: 'tk-liveExpand' \}/)
+  // 0.35 opens the real phase/timeline view by default; the toggle still
+  // collapses it when the operator wants a quiet transcript.
+  assert.match(client, /const \[expanded, setExpanded\] = useState\(true\)/)
+  assert.match(client, /expanded \? h\('div', \{ className: 'tk4-expand' \}/)
 })
 
 test('0.31 queue results and quote routing are per-call and abort-aware', () => {
@@ -70,20 +73,23 @@ test('0.31 queue results and quote routing are per-call and abort-aware', () => 
   assert.match(client, /slow response for the previous room/)
 })
 
-test('0.31.1 moves room state and search into the left rail without a room header', () => {
+test('0.36 keeps the room rail and moves search/version into settings', () => {
   const client = read('lib/client.js')
   // The selected room no longer repeats its title/status/responder block.
   assert.doesNotMatch(client, /tk2-roomHeadMain/)
   assert.doesNotMatch(client, /tk2-roomHead/)
-  // The context rail comes first and owns search + 全库 at its fixed top.
+  // The context rail still comes first and still owns its own chat search.
   assert.match(client, /\.tk-feed\{[^}]*grid-template-columns:320px minmax\(0,1fr\)/)
   assert.match(client, /\.tk-context\{[^}]*order:1/)
   assert.match(client, /\.tk-contextTools\{[^}]*flex:none/)
   assert.match(client, /renderSearchTools\(ctxSearchRef, 'is-context'\)/)
-  // The shortcut hint and version line live at the rail foot, not the page bottom.
-  assert.match(client, /\.tk-contextFoot\{[^}]*flex:none/)
+  // 0.36: the rail foot no longer carries the shortcut hint or the version
+  // string; both moved into 房间设置 so the phone shell has no dead footer.
   assert.match(client, /className: 'tk-contextFoot'/)
-  assert.match(client, /快捷键 \?/)
+  assert.match(client, /className: 'tk-foot'/)
+  assert.match(client, /'快捷键与版本'/)
+  assert.match(client, /'查看全部快捷键'/)
+  assert.doesNotMatch(client, /status\.version \? 'v' \+ status\.version/)
   // Rail typography is denser and bolder than the old 10px hint text.
   assert.match(client, /\.tk-context \.tk-kv\{font-size:13px;line-height:20px;font-weight:600\}/)
   assert.match(client, /\.tk-context \.tk-kvKey\{font-weight:700/)
@@ -116,7 +122,8 @@ test('teamkit tool calls carry a specific live-step label', () => {
   assert.match(list.label, /团队协作 · 查看任务/)
 })
 
-test('package version is 0.32.0', () => {
+test('package version is at least 0.32.0', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '0.32.0')
+  const [maj, min, patch] = String(pkg.version).split('.').map(Number)
+  assert.ok(maj > 0 || min > 32 || (min === 32 && patch >= 0), 'version must be >= 0.32.0')
 })

@@ -22,7 +22,9 @@ test('all 135 catalog personas are substantial, unique, native English briefs', 
     assert.ok(!bot.brief.includes('MISSION'), bot.name + ' brief must not repeat the card')
   }
   assert.doesNotMatch(MAIN_BOT.persona, CJK)
-  assert.match(MAIN_BOT.persona, /AUTHORITY LEVELS/)
+  assert.match(MAIN_BOT.persona, /AUTHORITY/)
+  assert.match(MAIN_BOT.persona, /CALLBACK DISCIPLINE/)
+  assert.match(MAIN_BOT.persona, /never do the specialists' work yourself/)
   assert.match(MAIN_BOT.persona, /member-config/)
 })
 

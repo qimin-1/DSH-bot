@@ -20,7 +20,7 @@ test('touch/tablet density is wired to capability, not only viewport width', () 
 test('visible product name is Bot, not the old team-room label', () => {
   assert.doesNotMatch(client, /团队房间/)
   assert.doesNotMatch(client, /TEAM ROOMS/)
-  assert.match(client, /'BOTS'/)
+  assert.match(client, /className: 'tk-railTitle' \}, 'Bot'\)/)
   assert.match(client, /'Bot'/)
   assert.match(client, /'团队协作'/)
 })

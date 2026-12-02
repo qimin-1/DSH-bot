@@ -88,7 +88,7 @@ test('store defaults old rooms to auto, persists policy and preserves it on re-i
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('one-bot rooms stay one-bot through the store', () => {
+test('a one-specialist room gains the fixed coordinator and keeps it first', () => {
   const dir = tmp()
   try {
     const store = new RoomStore({ dataDir: dir })
@@ -96,9 +96,12 @@ test('one-bot rooms stay one-bot through the store', () => {
       name: 'solo', title: 'Solo', lead: 'solo',
       bots: [{ name: 'solo', persona: 'One job, done well.' }],
     })
-    assert.equal(room.bots.length, 1)
-    assert.equal(room.responder, 'lead')
-    assert.equal(store.byName('solo').bots[0].name, 'solo')
+    assert.equal(room.bots.length, 2)
+    assert.equal(room.lead, 'chief')
+    // Two members now: the router defaults to auto and still falls back to chief.
+    assert.equal(room.responder, 'auto')
+    assert.equal(store.byName('solo').bots[0].name, 'chief')
+    assert.equal(store.byName('solo').bots[1].name, 'solo')
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

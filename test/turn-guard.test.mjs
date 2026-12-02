@@ -24,7 +24,9 @@ test('a live bot caller is recognised so the host can defer its send', () => {
   assert.equal(activeCallerTurn(live, { session: { id: 's-2' } }), null)
   const index = fs.readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
   assert.match(index, /const callerTurn = activeCallerTurn\(workBySession, exec && exec\.agent\)/)
-  assert.match(index, /void queueFanout\(room, names, a\.message, null, \{ dispatch: true \}\)/)
+  // 0.37.8: the handoff continues the caller's chain so the relay budget and
+  // spoken set carry over instead of resetting into an infinite ping-pong.
+  assert.match(index, /void queueFanout\(room, names, a\.message, null, \{ dispatch: true, parentChain: callerTurn\.chain \|\| null \}\)/)
   assert.match(index, /deferred: true, queued: true/)
 })
 

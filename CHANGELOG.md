@@ -1,5 +1,423 @@
 # Changelog
 
+## 0.39.0 — 2026-12-02
+
+Room isolation, a real supervisor workbench, and a second full audit.
+
+- **Bot tools are room-bound at runtime.** `lib/tool-policy.js` decides the boundary;
+  `teamkit` rejects any bot-supplied foreign room before every action, scopes list and
+  archive reads, and keeps import/remove operator-only. A real chief turn that tried to
+  send `CROSS-ROOM-039` into ops returned `crossRoom:true`; target-room deliveries = 0.
+- **chief is truly fixed.** Its coordinator persona is canonical in every room (no custom
+  executor import), and a stale chief child is reset when the persona migrates. chief
+  cannot rewrite its own prompt or run settings through the tool.
+- **超级 Bot is now a standalone workbench, not a small sheet.** Rooms on the left, its own
+  conversation in the centre, isolated memory + context stats on the right; container
+  queries adapt it to tablet and phone. Mobile memory is a layer that Esc closes before
+  the workbench; the composer stays at the bottom and few messages anchor to the end.
+- **Audit fixes.** Reserved-room writes blocked on member/bot/prompt/room/task/pin/
+  basic-info routes; supervisor polling is sequence-guarded; `{ok:false}` responses surface
+  as errors instead of fake success; `fact-delete` is denied to model tools and the CLI by
+  default and only the authenticated operator HTTP route opts in.
+- **Verification.** 204/204 locally and on <host>; authenticated browser desktop (three
+  columns), tablet, phone, dark theme contrast checks; room prefill, real atlas `UI-OK`
+  reply, and a live remember → right-panel note round trip.
+
+## 0.38.0 — 2026-12-01
+
+Fixed coordination, completion callbacks, and the single global supervisor.
+
+- **Every room now has the same fixed 主 Bot (`chief`).** A room import or an old
+  record cannot promote another member, remove the coordinator, or omit it; the
+  stock pre-0.38 chief prompt is upgraded in place, while a custom prompt stays.
+- **主 Bot only coordinates.** Its new contract is user communication, dispatch,
+  member creation, run configuration and prompt editing—not specialist work.
+  The new `teamkit member-prompt` action is lead-only.
+- **Completion callbacks replace idle waiting.** A dispatched member's reply or
+  failure returns to chief as a bounded turn in the same chain; the room queue
+  stays serial and the turn budget still applies.
+- **One global 超级 Bot (`atlas`).** Its hidden room never appears in room lists
+  or statistics and cannot be deleted or overwritten by an import. The
+  session-authorized `supervisor` tool reads room overviews/transcripts/tasks,
+  messages each room's chief, and receives the chief's answer as a callback.
+  Its action enum deliberately contains no deletion, shell or raw-HTTP action.
+- **Isolated supervisor memory.** Rolling context lives in `superbot/memory/`,
+  durable notes in `superbot/notes.json`; neither shares a file with room
+  members or the dsh-memory plugin. Notes are deduplicated, redacted and
+  corrupt-file quarantined. The panel has a supervisor chat and notes view.
+- **Context rows show real token counts** (`1.5k`) instead of a rounded `0%`
+  against a 1M-token window; the exact percentage remains in the tooltip.
+- **Tests and live proof.** 196/196 locally and on <host>. The authenticated panel
+  opened 超级 Bot, sent a message and rendered atlas's real `SUPER-OK` reply.
+  That live pass exposed two recordTurn calls still using the member-memory
+  directory; both now use `memoryFor()`, and the first test turn was migrated
+  into `superbot/` with no atlas file left under member `memory/`.
+
+## 0.37.9 — 2026-12-01
+
+Device-reported fixes, each reproduced on the panel before editing.
+
+- **实时活动 timestamps were cut to `21:2`.** The list's overlay scrollbar sat on
+  top of the last digit. Padding now belongs to the list, so that strip is
+  outside the text; the card header wraps instead of squeezing the relative
+  time, and the scroll container reserves its gutter. Verified on device: times
+  read `21:23` / `22:21` in full.
+- **Phone room name sits higher** in the header (top 2px), while staying
+  centred between the back button and the actions.
+- **Bot persona cards no longer carry a large empty block.** 0.31 forced a
+  116px minimum height on a two-line clamp; cards now size to their content
+  (measured ~66px per card), with long English briefs wrapped inside the card.
+- **Tests.** 189/189, locally and on the host.
+
+## 0.37.8 — 2026-12-01
+
+Device fixes plus a host-hardening pass driven by a full backend source audit.
+
+**Phone drawer.** The close button is replaced by 创建房间 (the backdrop already
+dismisses the drawer), and the drawer follows a leftward drag: it tracks the
+finger, dismisses past 72px, springs back otherwise. Vertical scrolling still
+wins until the gesture is clearly horizontal.
+
+**Long English briefs stay inside their cards** in 添加成员 (`anywhere` word
+wrapping plus min-width containment).
+
+**Preferences survive changing the URL.** localStorage is scoped per origin, so
+opening the panel via the LAN address versus the public hostname silently reset
+减少动效/回复通知. A new server-side store (`lib/prefs.js`, `GET|POST
+/api/teamkit/prefs`, atomic rename, corrupt file quarantine) now carries
+reduceMotion / notifyOn / density / timeMode / favRooms, merged on load and
+saved on every toggle. Notification permission is still checked per device.
+
+**Host hardening from the audit:**
+- **No credentials in the event log.** Every string that reaches `emit` goes
+  through the secret scrubber recursively, so message bodies, replies and
+  provider diagnostics are redacted before they hit `events.jsonl` or an export.
+  Verified live: a posted `api_key=sk-FAKE…` appears only as `[redacted]`.
+- **Deleting a room cancels its queue.** Queued tasks are dropped and pending
+  chains settle with `room deleted`; the drain loop skips cancelled chains.
+  Previously a deleted room kept spawning turns and spending model calls.
+- **Deferred handoffs continue the caller's chain.** Relay depth, the spoken set
+  and the turn budget carry over (`parentChain`), so two bots can no longer
+  ping-pong forever with the budget resetting on every handoff.
+- **Deferred sends validate the roster synchronously** and return
+  `目标成员不存在` instead of reporting accepted and dropping the message.
+- **Timer and listener callbacks are exception-safe**: the relay timeout wraps
+  its persistence work in try/catch and always resolves its waiter; the same
+  guard covers the resumed-turn listener.
+- **A delivered reply is never reclassified as failed** because a memory write
+  failed afterwards; bookkeeping is best-effort.
+- **Corrupt per-bot memory is quarantined** (`.corrupt-<ts>`) instead of being
+  overwritten from an empty state.
+- **The webhook checks the socket peer address** when available instead of
+  trusting the forgeable Host header alone.
+
+**Also fixed by the device check itself:** declaring `savePrefs` after a hook
+that listed it as a dependency caused a temporal-dead-zone ReferenceError and
+white-screened the panel. It is now declared first, with a regression test.
+
+**Tests.** 187/187, locally and on the host, including real file-IO tests for the
+prefs store and memory quarantine.
+
+Still open from the audit (recorded, not fixed here): native child sessions are
+forgotten rather than disposed because DSH exposes no per-child teardown on this
+path, and the JSON stores mutate memory before the atomic write, so a failed
+write can leave memory ahead of disk.
+
+## 0.37.7 — 2026-12-01
+
+Device refinements and a real navigation stack.
+
+- **Layered sheets.** A sheet opened from 房间设置 now returns to it instead of
+  dropping the operator into the conversation. Every sheet has one back control,
+  top-left; the duplicate footer 关闭 buttons are gone. Escape follows the same
+  rule. A first cut restored the parent without closing the child (both sheets
+  stayed open); `closeSheet` now always closes the current sheet first, which is
+  covered by a browser round-trip test.
+- **Phone header.** The room name centres itself between the back button and the
+  actions, and the global-search control is a bare 24px icon without button
+  chrome. On desktop and tablet that icon is hidden: the rail and the
+  diagnostics column already offer 全库搜索.
+- **Phone kanban.** Three ~120px columns became a vertical stack of full-width
+  sections with full-width cards. Column padding is inside the width now, which
+  also removes the horizontal scrollbar this layout initially introduced.
+- **Phone settings breathe.** One column of full-width 40px action rows instead
+  of a two-column grid.
+- **Activity timestamps.** A minimum width, right alignment and a gap from the
+  card edge, in 10px secondary text, on every device — the tablet time read as
+  clipped against the card edge.
+
+## 0.37.6 — 2026-12-01
+
+Phone ergonomics, second device pass.
+
+- **Quick actions moved out of the input card.** They are now a toolbar directly
+  above it, still one sideways-scrolling row. On phones the chips shrink to
+  22px and the "加载更早的消息" button to 24px.
+- **The sticky date divider is gone on phones.** `position:sticky` made 昨天 sit
+  on top of the messages while scrolling, which is what the operator was seeing
+  as text being covered.
+- **Room drawer opener sits next to settings** in the header actions, instead of
+  occupying the far left of the header.
+- **Room title underline follows the text.** The header brand is a flex column
+  with an inline-block title, so the 2px rule under a room name grows and
+  shrinks with the name instead of spanning the header column.
+- **Tests.** 171/171, locally and on the host; new assertions pin the toolbar
+  being a sibling before the card, the removed date divider, the opener's new
+  position and the title underline.
+
+## 0.37.5 — 2026-12-01
+
+Phone pass from a device screenshot.
+
+- **Quick actions are one sideways-scrolling row.** The 0.37.2 wrap put them on
+  two rows and cost the transcript a full line. They now scroll horizontally
+  with the chips kept at natural width.
+- **No search bar on the phone.** The transcript search strip is hidden below
+  730px / 600px container width; 全库搜索 sits in the view switcher immediately
+  after 团队, so it stays reachable on the same row as 动态 / 任务板 / 团队.
+- **Truly full-screen panel.** The 0.36 top gap (52px reserved for the shell
+  sidebar opener) is removed, and the sheets lose their compensating negative
+  offset. The operator accepted the shell opener being covered. Measured on
+  device: panel top 0, panel height = viewport height.
+- **Delivery state no longer wraps** into a two-line stack next to the user
+  bubble on narrow screens.
+- **Tests.** 167/167, locally and on the host; the 0.36 shell-opener assertions
+  were rewritten as the new full-screen contract.
+
+## 0.37.4 — 2026-12-01
+
+- **The glowing vertical bar over the diagnostics titles is removed.** The 0.23
+  `.tk-card::before` accent gradient stayed on the card titles once the
+  workbench frame made those cards edgeless and padding-free. The bar is
+  disabled in this column, together with the card hover lift that no longer has
+  a card to lift.
+- **Tests.** 167/167, locally and on the host.
+
+## 0.37.3 — 2026-12-01
+
+Diagnostics legibility fixes reported from the running panel.
+
+- **运行分析 was showing only its success ring.** 0.27's touch-density rule
+  `.tk2-rings > div:last-child{display:none!important}` deleted the stat column
+  (p50 / p95 / steps / failures / routes) and, in 房间, the native/ACP/budget
+  badges. Those are data, not decoration; the column is shown again.
+- **实时活动 no longer clips its rows.** The ticker was a two-column horizontal
+  scroller, and clamping its overflow hid half of every event's text. It is now
+  a single vertical list, one full-width row per event with the timestamp on
+  the right; long entries ellipsize with the full text in the tooltip.
+- **Settings is not duplicated.** The footer settings button is removed from
+  both the diagnostics footer and the chat footer; the header keeps the only
+  entry. Counters and service seams stay.
+- **Tests.** 166/166, locally and on the host. New assertions pin the restored
+  stat column, the single-column ticker and the single settings entry.
+
+## 0.37.2 — 2026-12-01
+
+A token-architecture and measured-accessibility pass over the 0.37 workbench.
+
+- **One colour layer.** The 0.35 palette (`#f3f4f1`, `#6d5ce7`, `#18b7a5`…)
+  and its separate `body[data-ds-dark-theme]` branch are gone. `--tk5-*` is now
+  a set of aliases onto DSH semantic tokens (`--dsw-alias-bg-base`,
+  `--dsw-alias-label-primary`, `--dsw-alias-state-business-primary`, …), so every
+  older rule that reads them follows the app theme instead of a local palette.
+- **Component measurements are tokens.** `--tk7-rail-w`, `--tk7-rail-collapsed`,
+  `--tk7-side-w`, `--tk7-top-h` hold the frame's dimensions; the workbench rules
+  reference them instead of repeating literals.
+- **Measured contrast, both themes.** 375 text nodes per theme. Fixed the real
+  failures: the "已投递" status label (2.28:1), the active code-toolbar button
+  (3.91:1), the tab badge (3.71:1), code line numbers and ticker timestamps
+  (3.71:1), the 空闲/live badges (2.28/4.23:1). Small text now uses the label
+  tokens; state colours stay on dots and icons. Avatar gradients are darkened
+  towards black — white initials on the raw warn/success tokens measured
+  2.15–2.33:1. The remaining reported items are checker artefacts (the ring
+  centre is painted by `::before`, measured separately at ~15:1).
+- **Two layout defects found by measuring.** The diagnostics column overflowed
+  the panel by 26px because its width excluded padding (`border-box` now), and
+  the composer's quick-action chips ran off a 320px screen (they wrap now).
+- **The 0.35 gradient underline on the selected room is removed**; selection is
+  the inset bar and tint only.
+- **Tests.** 163/163, locally and on the host. New assertions pin the token
+  aliases, the removed hardcoded palette and the component measurement tokens.
+- Not applied: the landing-page skill's page structure (this is a workbench, not
+  a marketing page) and a shadcn/Tailwind toolchain (the plugin is built-free and
+  styled by DSH tokens).
+
+## 0.37.0 — 2026-12-01
+
+A full front-end redesign after review found the panel had three competing
+visual languages: a 0.35 hero deck, a 0.33 motion layer and a 0.34
+humanization layer stacked on top of one another. One frame replaces them.
+
+- **Three-column workbench.** A room rail (search, rooms, global actions), the
+  chat column, and the diagnostics column. The rail collapses to a 54px icon
+  strip; below 600px it leaves the screen and the existing drawer takes over,
+  opened from a header button.
+- **The hero deck is deleted.** `DeckHero`, its orbit/mesh scenery and the
+  "BOT STUDIO" kicker are gone. The same live state now drives the header
+  status cluster, the member strip and the work card; "梳理进展" stays
+  available as a composer quick action.
+- **Header renders each control once.** 0.36 printed the online/queue/latency
+  badges twice. The view switch (动态 / 任务板 / 团队), focus mode, diagnostics
+  toggle and settings moved into the header, so the old second toolbar row is
+  gone too.
+- **One accent, no gradient fills.** The user bubble was a hardcoded
+  `#7563e8 → #5b4fc4` gradient with white text; it is now an 8% tint of the DSH
+  business accent with primary text, and bot replies read as documents with a
+  2px rule instead of coloured cards. Light and dark both follow the tokens.
+- **Quiet surfaces.** 1px separators replace card shadows in the diagnostics
+  column, the composer and the kanban. Decorative aurora/mesh/orbit/pulse
+  animation is switched off; state is carried by text and colour.
+- **Phone layout fixed.** The service footer moved inside the chat column —
+  as a root-level child of the new horizontal flex layout it had become a
+  fourth flex item and consumed a third of a phone screen.
+- **Tests.** 161/161. New `product-037.test.mjs` pins the three columns, the
+  single status cluster, the removed deck, rail ownership of room actions, the
+  phone drawer fallback and token-driven bubbles; the 0.35.x layout assertions
+  were rewritten for the new frame.
+
+## 0.35.2 — 2026-12-01
+
+- **Top actions move left.** Brand → status/search/new → room list is the new
+  left-to-right order; the **动态 / 任务板 / 团队 / 设置** row starts at the left
+  edge. Narrow layouts cannot push these actions back to the right.
+- **No layout regression.** Phone idle chat remains 512px, tablet 355px, live
+  phone chat 265px; the full-width Team grid is unchanged.
+- **Tests.** 148/148, including explicit desktop order and narrow flex guards.
+
+## 0.35.1 — 2026-12-01
+
+A chat-first correction after field review found that the 0.35 deck and member
+strip squeezed phone/tablet conversations despite overflow checks passing.
+
+- **Compact default is conversation only.** At container widths up to 1080px,
+  **动态** hides the command deck, member strip and inapplicable rail/focus
+  controls. No blank placeholders remain.
+- **Team becomes a real page.** The compact-only **团队** tab restores the full
+  deck, members and existing diagnostics. The hero's brief action returns to
+  the visible chat before focusing the composer.
+- **Responsive diagnostics.** Tablets use two content-sized columns; phones use
+  one scrolling column. The legacy 280px touch-rail width is explicitly removed
+  in this view. `grid-auto-rows:max-content` prevents `overflow:hidden` cards
+  from shrinking their grid tracks and overlapping.
+- **Measured browser evidence.** Idle conversation height: 355px at 1024×768,
+  512px at 390×844. Live phone: 265px conversation + 190px work card; composer
+  remains at 793px inside an 844px viewport. Desktop remains unchanged.
+- **Tests.** 145/145; `product-035-1.test.mjs` pins the real tab/view wiring,
+  default compact hiding, full-width team grid and content-sized rows.
+
+## 0.35.0 — 2026-12-01
+
+A structural **Bot Studio** redesign, made after the 0.34 interface was judged
+visually indistinguishable despite its large effect inventory. This version
+changes the product shell and information hierarchy, not only its colors.
+
+- **Command deck.** A large room surface combines a real member orbit, active
+  state, current tool/reply, queue successor, event waveform, task completion
+  and API latency. Idle and live layouts differ: the deck contracts while work
+  runs to return space to the transcript.
+- **Conversation canvas and focus mode.** Rounded message canvas, asymmetric
+  bot/user bubbles, a floating composer, quiet right-hand diagnostics, larger
+  type and fewer grey borders. Focus mode hides diagnostics/member noise and is
+  available from the header, settings, command palette and Ctrl+Shift+J; its
+  preference survives reload.
+- **Twenty state-driven effects.** Ambient mesh, live beacon, dual orbit, core
+  breathing, member pulses, current-step scan, waveform growth, room reveal,
+  active-tab glow, message/delivery acknowledgement, composer aura, send charge,
+  voice pulse, work sweep, phase travel, step scan, waiting eclipse, task
+  shockwave and reconnect sweep. Every one has reduced-motion coverage.
+- **Visible live work.** The work card is open by default and rendered between
+  transcript and composer, never inside the auto-following scroll container.
+  Detail scrolls inside the card; desktop and phone composers remain on screen.
+  Light and dark work cards share the same deep real-time surface.
+- **Queue and scheduling.** `/api/teamkit/work` adds `nextBot`, bounded unique
+  `queueBots`, `totalSteps`, `doneSteps`, `failedSteps`, `startedAt`,
+  `lastEventAt` and `longestRunningMs`. Direct work enters before pending relay
+  turns while preserving direct and relay FIFO; the running turn is never
+  preempted. TEAM_PROTOCOL rule 13 requires a fresh operator-message/task-board
+  check before handoff.
+- **Sixty frontend iterations.** R01–R60 plus V01–V20 and F01–F08 are mapped to
+  source anchors in `PRODUCT-0.35.md`.
+- **Verification.** 141 tests passed locally, on the deployed host and from an isolated clean
+  copy. Authenticated Chromium covered desktop/tablet/phone, light/dark,
+  live/waiting states, member settings, focus-mode persistence, task board,
+  reduced motion and console errors. Legacy browser checks also passed for
+  editing, favorites, notifications, search history, context scroll, drag state
+  and phone overflow. No model turn was spent: only send/work responses were
+  routed in the browser; the real work/status contracts were checked separately.
+
+## 0.34.0 — 2026-12-01
+
+A humanization and preference pass: 40 more frontend iterations (UI61–UI100),
+completing the requested 60 iterations after the 20 effects (UI21–UI80), with
+20 bonus items. Adoption choices are backed by public product research.
+
+- **Editing and voice.** User messages get **edit and resend** (the original is
+  retained and the action is labelled as such). A **microphone button** uses the
+  browser speech-recognition API, appends interim text to the draft, and hides
+  itself when unsupported.
+- **Notifications.** Opt-in **browser notifications** for replies and failed
+  deliveries while the panel is in the background; permission is requested from
+  the settings toggle, never on load.
+- **Organization.** **Favorite/pinned rooms** persist in `localStorage`, sort
+  first and show a star on the room tab. The context rail remembers its scroll
+  position per room. Full-library search keeps the **last 5 queries** and Enter
+  locates the first hit.
+- **Task board.** Cards are **draggable across columns** using the same explicit
+  status operations; unsupported transitions ask the user to reopen first.
+- **Preferences.** Relative/absolute time, a local **reduce-motion** switch, and
+  a notification switch live in room settings.
+- **Interface polish.** Transcript skeleton on first load, sticky date
+  separators, transcript/rail scroll shadows, per-step details, failed-step chip,
+  queue bump, stage-colored rings, live-rail `+N`, toast click-dismiss and
+  countdown ring, sticky board headers, empty-column CTA, status stripes,
+  external-link glyph, code-copy glow, thin code scrollbars, tabular numerals,
+  autofill/dark-badge/disabled-cursor fixes and reduced-motion coverage.
+- **Research evidence.** Public adoption signals (Open WebUI 159,881 stars,
+  LobeHub 86,289, LibreChat 47,691, OpenMausBot 29,303) and the top
+  community-requested features by GitHub reactions are recorded in
+  `PRODUCT-0.34.md`; features needing new backends (RAG, OAuth, realtime voice,
+  image generation) were deliberately not faked.
+- **Verification.** `npm test`: 133 passed / 0 failed locally and on the host;
+  real-browser checks for edit, favorites, time mode, notification toggle
+  (permission stubbed in headless; native API in real browsers), reduce-motion,
+  toast dismissal, search history, context scroll restore, drag affordances,
+  sticky dates and 390px overflow. The host’s agent-teams 400 remains unrelated.
+
+## 0.33.0 — 2026-12-01
+
+A visibility pass: every waiting, loading, routing, tool, reply and completion
+state now has a state-driven visual, and the interface was iterated 60 times
+(20 effects + 40 polish items).
+
+- **Twenty dynamic effects.** Boot orb with staged steps; aurora activity band
+  whose speed follows active bots; a global live rail of running bots; a
+  mission-control work card with a phase rail; a per-step timeline with
+  durations; a turn-budget ring; a live reply draft with a caret; a route radar;
+  a completion stamp with a drawn check and confetti; a working equalizer; a
+  60-minute activity waveform; a rotating wait card with real elapsed seconds;
+  an offline countdown with automatic retry; a command-palette spotlight with
+  contiguous/subsequence match marks; a scroll-progress jump pill; toast icons
+  with a hover-paused life bar; a task success glow; an animated team-pulse
+  connector; and a room-switch blur lift.
+- **Work metadata.** `GET /api/teamkit/work` returns `meta` (active/done/queue,
+  running, chains, turns/maxTurns) and each work row carries per-step
+  `durationMs` plus step counts. Durable `work-run` records keep step durations.
+  `/api/teamkit/status` exposes `live.rooms` and `live.active`.
+- **Live cadence.** Work polling is 1.2 s while a bot is running and 2.4 s when
+  only a finished strip remains. Offline/degraded mode retries once per 15 s
+  with a visible countdown.
+- **Prompt discipline.** Team protocol rule 12 asks bots to make each real tool
+  step observable instead of bundling unrelated operations.
+- **Polish.** Design-token layer, scrollbar/selection/focus refinement, touch
+  hit-slop, sheet backdrop blur, sticky table headers, empty-state orbits,
+  safe-area insets, toast stack behavior, fuzzy palette ranking, queue chips,
+  send charge ring, live-card header/peek, member orbit ring and reduced-motion
+  coverage for every new selector.
+- **Verification.** `npm test`: 129 passed / 0 failed locally and on the
+  deployed host. Real browser at 1440×900, 1024×768 and 390×844; light contrast
+  ≥ 5.8:1, dark ≥ 8:1; reduced motion computes `animation-name: none`; no
+  horizontal overflow at 390.
+
 ## 0.32.0 — 2026-11-30
 
 A phone layout pass: the room tabs move from a full-width top row into a

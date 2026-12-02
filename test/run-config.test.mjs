@@ -77,7 +77,7 @@ test('store persists run settings, validates edits and resets only on effective 
     assert.equal(room.bots[0].contextWindow, 1_000_000)
     assert.equal(room.bots[0].maxOutputTokens, 110_000)
     assert.equal(room.bots[0].reasoningEffort, 'medium')
-    assert.equal(room.bots[0].brief, '协调')
+    assert.equal(room.bots[0].brief, MAIN_BOT.brief)
 
     store.bindChild(room.id, 'sre', 'child-1', 1)
     const bad = store.updateBot(room.id, 'sre', { contextWindow: 5 })
@@ -113,30 +113,30 @@ test('legacy one-line catalog personas upgrade to the structured role card', () 
       name: 'legacy', lead: 'sre',
       bots: [{ name: 'sre', persona: sre.brief }],
     })
-    assert.match(room.bots[0].persona, /MISSION/)
-    assert.equal(room.bots[0].brief, sre.brief)
+    assert.match(room.bots.find((b) => b.name === 'sre').persona, /MISSION/)
+    assert.equal(room.bots.find((b) => b.name === 'sre').brief, sre.brief)
     // The 0.28 Chinese role card is deterministic and upgrades in place.
     const oldCard = '你是「可用性工程师」，团队里的运维基础设施角色。\n\n【职责】你负责可用性与容量。\n【输入】真实指标。\n【产出】变更方案。\n【验收】有依据。\n【协作】交接六字段。\n【红线】不编造。'
     const upgraded = store.upsert({
       name: 'legacy', lead: 'sre',
       bots: [{ name: 'sre', persona: oldCard, brief: '你负责可用性与容量。' }],
     })
-    assert.match(upgraded.bots[0].persona, /MISSION/)
-    assert.equal(upgraded.bots[0].brief, sre.brief)
+    assert.match(upgraded.bots.find((b) => b.name === 'sre').persona, /MISSION/)
+    assert.equal(upgraded.bots.find((b) => b.name === 'sre').brief, sre.brief)
     // An older catalog wording that no current hash covers still upgrades by shape.
     const oldDuty = '你负责服务端接口、数据一致性与性能；给可运行的改动和回滚点，不绕过测试。'
     const oneLine = store.upsert({
       name: 'legacy', lead: 'backend',
       bots: [{ name: 'backend', persona: oldDuty, brief: oldDuty }],
     })
-    assert.match(oneLine.bots[0].persona, /MISSION/)
-    assert.match(oneLine.bots[0].brief, /server-side behavior/)
+    assert.match(oneLine.bots.find((b) => b.name === 'backend').persona, /MISSION/)
+    assert.match(oneLine.bots.find((b) => b.name === 'backend').brief, /server-side behavior/)
     // A custom persona that no longer matches the old one-line duty is kept.
     const custom = store.upsert({
       name: 'legacy', lead: 'sre',
       bots: [{ name: 'sre', persona: '我的自定义值班规则' }],
     })
-    assert.equal(custom.bots[0].persona, '我的自定义值班规则')
+    assert.equal(custom.bots.find((b) => b.name === 'sre').persona, '我的自定义值班规则')
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -175,7 +175,7 @@ test('catalog roles are structured English briefs and the lead prompt names memb
   assert.doesNotMatch(sre.persona, /[\u3400-\u9fff]/)
   assert.ok(sre.brief && !sre.brief.includes('MISSION'))
   assert.match(MAIN_BOT.persona, /member-config/)
-  assert.match(MAIN_BOT.persona, /Green:/)
+  assert.match(MAIN_BOT.persona, /CALLBACK DISCIPLINE/)
   const prompt = botPrompt({ name: 'ops', lead: 'chief', instructions: '', bots: [] }, MAIN_BOT.persona, 'go', null, { bot: 'chief' })
   assert.match(prompt, /TEAM PROTOCOL/)
   assert.match(prompt, /member-config/)

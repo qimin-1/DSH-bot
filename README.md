@@ -75,6 +75,77 @@ default and closes on room selection, the close button, the backdrop or
 from 635px to 677px tall; desktop keeps the original top strip and 844×773
 chat. See [`PRODUCT-0.32.md`](./PRODUCT-0.32.md).
 
+**Visible work and the 0.33 UI pass.** Every waiting, loading, routing, tool,
+reply and completion state now has a state-driven visual: boot sequence, aurora
+activity band, a global live rail of running bots, a mission-control work card
+with a phase rail, per-step timeline and durations, a turn-budget ring, a live
+reply draft, a route radar, a completion stamp and confetti, a working
+equalizer, a 60-minute activity waveform, a rotating wait card, an offline
+retry countdown, a command-palette spotlight with match marks, a scroll-progress
+jump pill and a room-switch blur lift. `GET /api/teamkit/work` now returns
+queue/active metadata and per-step durations, and live polling runs at 1.2 s
+while a turn is actually running. The interface was iterated 60 times in this
+pass (the 20 dynamic effects plus 40 layout, typography and component items),
+with light/dark contrast, phone/tablet reflow and reduced-motion verified in a
+real browser. See [`PRODUCT-0.33.md`](./PRODUCT-0.33.md).
+
+**Quiet top bar, settings-owned footer (0.36).** The header no longer carries a
+room-filter input or the borrowed "Bot Studio" wordmark: it shows the current
+room, then three icon actions (collapse room list, 全库搜索, 创建房间) followed by
+the status cluster and 设置, all left aligned. Room creation is a single entry
+labelled 创建房间. The bottom bar lost the shortcut hint and the version string;
+both now live in 房间设置 under **快捷键与版本**, so a phone has no dead footer row.
+
+On phones, the global panel is inset below the shell header
+(`--tk-mobile-top-gap`) so the core sidebar opener stays reachable from inside
+the panel. Settings sheets offset by the same inset and drop the legacy `88dvh`
+cap, which used to cut off the last section. A phone type floor lifts the dense
+9–10.5px micro tier to 11.5px; desktop typography is unchanged.
+
+**Left-aligned top workflow (0.35.2).** The desktop and narrow headers now read
+left-to-right as brand → status/search/new → room list. The **动态 / 任务板 /
+团队 / 设置** action row is also left aligned, with no narrow-screen rule pushing
+controls back to the right. Chat-first proportions are unchanged.
+
+**Chat-first phone and tablet layouts (0.35.1).** At container widths up to
+1080px the default **动态** page now removes the command deck, member strip and
+hidden-rail controls entirely. A new compact-only **团队** tab owns the full deck,
+members and diagnostic cards, while **任务板** remains separate. Tablet team
+cards use a full-width two-column grid; phones use one scrolling column. The
+desktop workbench is unchanged. Measured idle conversation heights are 355px at
+1024×768 and 512px at 390×844; the live phone layout keeps 265px of conversation
+plus the 190px work card and the visible composer.
+
+**Bot Studio structural redesign (0.35.0).** This replaces the dense admin-table
+silhouette rather than adding another layer of small effects. A large **Bot
+Studio command deck** shows the room goal, real active-member orbit, current
+step, queue successor, honest task completion and latest API latency. The
+conversation is a separate rounded canvas and diagnostics move to a quiet right
+rail. Twenty new/redesigned motion effects are tied to real state; the deck
+contracts while work runs, and the live-work card sits outside transcript scroll
+so its header cannot be auto-scrolled away. A persisted **focus mode** (button,
+settings, command palette or Ctrl+Shift+J) removes diagnostics and member noise.
+`lib/queue-policy.js` puts new direct work ahead of not-yet-started relay turns
+without interrupting a running turn; `/work` metadata now includes `nextBot`,
+`queueBots`, aggregate step counts and measured heartbeat/elapsed fields. Team
+protocol rule 13 makes newer operator instructions supersede obsolete relay
+plans. Sixty new frontend iterations and all eight function/backend items are
+mapped in [`PRODUCT-0.35.md`](./PRODUCT-0.35.md).
+
+**Humanization, preferences and 40 more iterations (0.34.0).** The panel now has
+edit-and-resend on user messages, browser speech-to-text input, opt-in reply
+notifications, favorite/pinned rooms, drag-and-drop across task columns, a
+transcript skeleton, recent search queries, per-room context-rail scroll
+restore, relative/absolute time, a local reduce-motion preference and a
+notification toggle. Forty additional frontend iterations (UI61–UI100) complete
+the “60 iterations after the 20 effects” reading — UI21–UI60 + UI61–UI80 = 60,
+with UI81–UI100 as bonus. Adoption evidence for these choices is recorded in
+[`PRODUCT-0.34.md`](./PRODUCT-0.34.md) and
+[`docs/design-references.md`](./docs/design-references.md): Open WebUI
+159,881 stars, LobeHub 86,289, LibreChat 47,691, OpenMausBot 29,303, plus the
+top community-requested features by GitHub reactions. See
+[`PRODUCT-0.34.md`](./PRODUCT-0.34.md).
+
 **English prompts, one-click ACP and motion (0.29.0).** All 135 catalog roles are now
 native English working briefs (Mission / How You Work / Inputs / Deliverable /
 Quality Gate / Collaboration / Boundaries) instead of short Chinese duty lines; the
@@ -436,8 +507,9 @@ inherits the provider, and a provider without a model is invalid. `contextWindow
 (1,000–10,000,000, default 1,000,000), `maxOutputTokens` (256–1,000,000, default
 110,000) and `reasoningEffort` (`off|minimal|low|medium|high|max`, default `medium`)
 are optional per-bot run settings; out-of-range values reject the template instead of
-being silently clamped. The lead must be one
-of the bots (a missing lead falls back to the first bot). Only the YAML subset above
+being silently clamped. The lead is always the fixed coordinator `chief`, inserted first when absent; its canonical
+coordinator-only persona is shared by every room and an old custom chief child is reset on
+migration. Only the YAML subset above
 is accepted (scalar maps, lists, lists of maps); anchors/flow collections are rejected.
 Templates are always imported as **native** bots; any `agent`/`acp` keys in a file are
 ignored. Re-importing the same room name preserves an operator-set ACP binding on the
@@ -446,14 +518,19 @@ matching bot instead of silently unbinding it.
 ## Tool
 
 `teamkit` with `action`: `import`, `list`, `catalog`, `route`, `send`, `member-add`,
-`member-config`, `basic-info`, `basic-info-set`, `archive-search`, `archive-fetch`,
-`tasks`, `task-create`, `task-update`, `remove`. `send` without `bot` uses the router;
+`member-config`, `member-prompt`, `basic-info`, `basic-info-set`, `archive-search`, `archive-fetch`,
+`tasks`, `task-create`, `task-update`, `remove`. A live room bot is bound to its own room for
+every action: naming another room is denied, `list`/archive reads are room-scoped, and
+`import`/`remove` remain operator-only. A dispatched member's success or failure returns to
+chief as a bounded completion-callback turn. `send` without `bot` uses the router;
 `catalog` returns the 135-bot roster plus `mainBot`; `member-add` takes `bot` (catalog
 slug or a custom slug with `persona`) plus optional
 `label`/`provider`/`model`/`contextWindow`/`maxOutputTokens`/`reasoningEffort`, or a
 `bots` array for several members, and rejects duplicates/reserved names;
 `member-config` is lead-only (the calling session must be the lead's child) and patches
-another member's `contextWindow`/`maxOutputTokens`/`reasoningEffort`; `basic-info` lists
+another member's `contextWindow`/`maxOutputTokens`/`reasoningEffort`; `member-prompt` is
+also lead-only and rewrites another member's instructions (chief itself is fixed);
+`basic-info` lists
 facts and a room's selection; `basic-info-set` takes `ids`; `archive-search`/`archive-fetch`
 take `q`/`room`/`offset`/`limit`; `task-update` takes `taskId`, `revision` and `op`
 (claim / release / complete / reopen); `remove` requires `confirm: true`. `send` works
@@ -464,9 +541,17 @@ choosing an executable is an operator action and not a tool capability.
 plugin tools — not only team bots — with `action`: `stats`, `facts`, `fact-add`,
 `fact-update`, `fact-delete`, `search`, `fetch`, `archive`. It points at the shared
 `$DSH_HOME/context-bank/library.json`
-(override with `contextBankDir`); `archive` defaults to room `dsh` / “DSH 全局对话” and
-`fact-delete` requires `confirm: true`. A normal chat or the Super Agent can therefore
+(override with `contextBankDir`); `archive` defaults to room `dsh` / “DSH 全局对话”.
+`fact-delete` is denied to tools and the CLI — only the authenticated operator HTTP
+route may delete a shared fact. A normal chat or the Super Agent can therefore
 read and grow the same 基础信息 / 用户信息库 without creating a Bot room.
+
+`supervisor` is the third tool and exists only for the single global supervisor bot
+(`atlas`, hidden `supervisor` room). It can read a room overview / transcript / task
+board, message a room's chief (the answer returns as a callback), and manage its own
+isolated long-term memory under `~/.dsh/teamkit/superbot/` via `remember` / `recall` /
+`forget`. The action set has no delete, shell, credential or arbitrary-HTTP capability,
+and every call is authorized against atlas's live child session.
 
 An agent whose host exposes a curated tool list (the Super Agent main Session exposes
 its `orchestrator_*` tools plus bash/job/file tools, not plugin tools) reaches the same

@@ -56,7 +56,8 @@ test('prompt provenance is documented as original work', () => {
   assert.match(doc, /2,399–2,828 characters/)
 })
 
-test('package version is 0.32.0 after the 0.31 fix pass', () => {
+test('package version is at least the 0.32 baseline', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '0.32.0')
+  const [maj, min] = String(pkg.version).split('.').map(Number)
+  assert.ok(maj > 0 || min >= 32, 'version must be >= 0.32.0')
 })

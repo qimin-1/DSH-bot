@@ -5,19 +5,17 @@ import fs from 'node:fs'
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
-test('0.32 moves phone room tabs into a collapsed left drawer', () => {
+test('0.32 phone room drawer still exists, reached from the top actions', () => {
   const client = read('lib/client.js')
-  // The drawer starts closed and the top strip is removed at phone width.
+  // The drawer starts closed.
   assert.match(client, /const \[roomDrawer, setRoomDrawer\] = useState\(false\)/)
-  assert.match(client, /\.tk-roomDrawer,\.tk-roomBackdrop,\.tk-roomDrawerBtn\{display:none\}/)
+  // 0.36: the top room strip is gone at phone width, and the old drawer button
+  // that duplicated the current-room label was removed. The drawer is now opened
+  // from the collapsible room-list action beside settings.
   assert.match(client, /@container \(max-width:600px\)\{\s*\.tk2-roomWrap\{display:none\}/)
-  // The toggle carries the current room, count and an accessible relationship.
-  assert.match(client, /className: 'tk-roomDrawerBtn'/)
-  assert.match(client, /'aria-controls': 'tkRoomDrawer'/)
-  assert.match(client, /icon\('layers'\)/)
-  // One room-tab implementation serves the desktop strip and the drawer.
+  assert.match(client, /'aria-label': roomsCollapsed \? '展开房间列表' : '收起房间列表'/)
+  assert.match(client, /setRoomsCollapsed\(\(v\) => !v\)/)
   assert.match(client, /const renderRoomTab = \(r\) => h\('button'/)
-  assert.match(client, /setRoomDrawer\(false\)/)
   // Overlay, drawer list, filtering and Escape all close the drawer.
   assert.match(client, /className: 'tk-roomBackdrop' \+ \(roomDrawer \? ' is-open' : ''\)/)
   assert.match(client, /id: 'tkRoomDrawer'/)
@@ -28,7 +26,8 @@ test('0.32 moves phone room tabs into a collapsed left drawer', () => {
   assert.match(client, /\.tk-roomDrawer\.is-open\{transform:none;visibility:visible\}/)
 })
 
-test('package version is 0.32.0', () => {
+test('package version is at least the 0.32 drawer baseline', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '0.32.0')
+  const [maj, min] = String(pkg.version).split('.').map(Number)
+  assert.ok(maj > 0 || min >= 32, 'version must be >= 0.32.0')
 })

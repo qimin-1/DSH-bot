@@ -173,6 +173,88 @@ What was deliberately **not** copied:
 - No raw chain-of-thought persistence: the thought tail is memory-only, redacted,
   bounded to 240 characters and disappears with the live card.
 
+## Visible-work and motion references (0.33)
+
+| Source | Finding used | Result in this plugin |
+|---|---|---|
+| Nielsen Norman Group — Response times: the 3 important limits | 0.1 s feels instant; 1 s keeps flow; 10 s is the attention limit. Feedback matters most when response time is variable. | The panel acknowledges a send immediately, shows a rotating wait card with real elapsed seconds, and switches to a phase/step view for long turns instead of a static spinner. |
+| Nielsen Norman Group — Progress indicators | Indeterminate indicators suit ~2–10 s; a percent-done view suits 10 s+ or known steps; a static “Loading…” hides stalls. | The work card shows elapsed time, completed steps and the current phase; it deliberately does not invent a completion percentage. |
+| Nielsen Norman Group — Animation purpose | Animation should give feedback, explain a state change, orient navigation, or signpost gestures; irrelevant or competing motion hurts. | Each of the 20 effects is bound to a real state (boot, wait, route, tool, reply, done, error, offline, unread); decorative layers are limited to one moving accent per region. |
+| MDN — `prefers-reduced-motion` | Keep normal motion as the default, then replace or remove it inside the media query; scaling/panning is a vestibular trigger. | The 0.33 block has a full reduced-motion section covering every new selector; verified in a real browser (`animation-name: none`). |
+| OpenAI Agents SDK — traces and spans | A run is a nested trace: agent turn, model generation, tool call, handoff, each with timing. | The expanded work card is a compact trace: route → think → tool → reply, per-bot rows, per-step durations, current step, queue position. |
+| Vercel AI SDK — chatbot status | `submitted`, `streaming`, `ready` and `error` are distinct states; the UI needs a loading state and a retry path. | Wait card (submitted), live draft (best-effort streaming equivalent), done stamp (ready), error pulse + retry (error). The host does not expose token streaming, so the draft is explicitly a bounded preview. |
+| OpenMausBot — activity/status panel | A live turn needs a visible actor, current step, elapsed time and recent activity; queueing should be visible. | Global live rail (one chip per running bot), queue chip, active/step/elapsed stats, 60-minute activity waveform. |
+
+What was deliberately **not** done:
+
+- No fake token stream and no invented percent complete; both would claim data
+  the host does not provide.
+- No cancel/stop control: the turn belongs to the DSH host and the panel cannot
+  abort it, so a “stop” button would lie.
+- No continuous full-screen animation: the aurora is a 2px band, the waveform
+  lives in one card, and reduced motion removes both.
+- No layout-property animation: the old glyph rail animated `left`; 0.33 moves
+  it to an opacity/transform wave so the compositor can keep up.
+
+## User-preference and adoption evidence (0.34)
+
+`WebSearch` is not available in this environment (the provider rejects the
+native search tool), so adoption signals were fetched directly from public
+GitHub APIs and official feature pages on 2026-12-01. These are point-in-time
+facts, not estimates.
+
+| Repository | Stars | Forks | Open issues | Stack | Relevance |
+|---|---:|---:|---:|---|---|
+| open-webui/open-webui | 159,881 | 23,198 | 358 | Svelte | Broadest self-hosted chat surface: voice, RAG, folders, side-by-side, notifications, usage. |
+| lobehub/lobe-chat | 86,289 | 16,374 | 1,355 | TypeScript | Agent/team framing with a very large feature backlog. |
+| LibreChat-AI/LibreChat | 47,691 | 9,840 | 1,106 | TypeScript | Agents + MCP + skills; funding requests concentrate on organization, cost and approvals. |
+| milind-soni/OpenMausBot | 29,303 | 4,162 | 1,500 | TypeScript | Closest analogue: rooms, responders, bot queue, live activity. |
+
+Top community-requested features by GitHub reactions (public issue search):
+
+| Request | Reactions | Decision in this plugin |
+|---|---:|---|
+| Chat folders / projects | 178 | Added **favorite/pinned rooms** (lighter than a folder tree; rooms already scope work). |
+| Thinking-block rendering | 93 | The live card shows a bounded thought tail; durable chain-of-thought is deliberately not persisted. |
+| Better RAG / URL collections | 71 / 62 | Not added: needs a vector/blob backend; a button without it would be fake. |
+| Realtime voice API | 74 / 56 | Added **browser speech-to-text** as a no-backend first step; realtime duplex needs a provider contract. |
+| Conversation cost display | 69 | Context budgets and reply-token estimates already exist; no fake billing numbers. |
+| Tool-call approval | 51 | External actions remain approval-gated in the protocol; ACP permission steps are visible. |
+| MCP apps / agent skills | 69 / 71 | Host-level capabilities; not a panel feature. |
+
+What the feature pages added: mature chat UIs consistently ship message editing,
+voice input, notifications, favorites/folders, search and keyboard navigation.
+Four were missing here and are now implemented (edit-and-resend, voice,
+notifications, favorites); search history and per-room scroll cover the
+“organize and resume quickly” cluster.
+
+Deliberately not integrated: image/video generation, OAuth/OIDC, RAG and the
+Realtime API. Each needs new services, storage, credentials or a provider
+contract; adding UI without the backend would violate the “no fake feature”
+rule. Durable reasoning history would also contradict the 0.31 privacy decision.
+
+0.34 UI items and their anchors are listed in `PRODUCT-0.34.md` §2. Parameters
+chosen: edit keeps the original message (append-only transcript); voice uses
+`navigator.language`, non-continuous; notifications are opt-in and only from the
+settings click; favorites/search history keep 5 entries; context-scroll writes
+debounce 250 ms; unsupported task transitions ask the user to reopen first.
+
+## Bot Studio hierarchy and motion references (0.35)
+
+| Source | Finding used | Result in this plugin |
+|---|---|---|
+| Linear — How we redesigned the Linear UI | Reduce visual noise, strengthen alignment/hierarchy, simplify headers and panels, and test split/fullscreen states instead of decorating a dense frame. | The admin-table shell becomes one command deck + conversation canvas + optional diagnostics. Focus mode removes the inverted-L instrumentation when reading matters more than monitoring. |
+| Carbon Design System — Motion | Productive motion should be subtle and responsive; expressive motion belongs to significant transitions. Productive entrance easing `cubic-bezier(0,0,.38,.9)` and short 70–240 ms controls avoid decorative delay. | Buttons and acknowledgements stay short; the deck gets the only large entrance. `--tk5-ease` / `--tk5-enter` centralize the curves. |
+| NN/g — Progress indicators | Acknowledge input immediately, show activity for longer waits, use measured steps rather than an unreliable percent or completion time. | Waiting, routing and work remain distinct. Task percent is literally completed/total; model work shows elapsed time and measured steps only. |
+| OpenMausBot queue model + operator-priority requirement | Human instructions should not starve behind automation that has not started. | `queue-policy.js` inserts direct work before pending relay tasks, preserves both FIFO classes and never interrupts a running turn. |
+
+Own design choices: warm-paper light surfaces, deep-navy dark surfaces, violet
+for intent and cyan for live work, one deep command deck rather than many glowing
+cards, rounded-square avatars, asymmetric bubbles, and a compact live deck. The
+last choice came from measured browser geometry: a full idle deck is useful, but
+once a 200px live-work card appears it must yield vertical space to the current
+reply and composer.
+
 ## Configuration surface
 
 | Option | Default | Meaning |
