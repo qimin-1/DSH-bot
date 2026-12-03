@@ -12,6 +12,26 @@ over stdio); no third-party CLI is required for the native default, and binding 
 opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
 depth (defaults: 1,000,000 / 110,000 / medium).
 
+**Durable supervisor work orders (0.43.0).** Atlas's messages to room chiefs now create
+persistent work orders with an objective, expected artifact and acceptance evidence.
+The existing room queue drives `queued → running → reported → verified → delivered`;
+`append` adds new requirements to the same id without a parallel writer, while a restart
+marks in-flight work `interrupted` (unknown outcome) instead of replaying it. Failed,
+interrupted and verified-but-undelivered orders remain open. `deliver` emits the result
+into the supervisor transcript exactly once; writing a note is not delivery. Supervisor
+notes also carry source, first/last confirmation and supersession links, so stale
+conclusions stay in history but leave active recall. The existing overview shows these
+real work-order states without adding an overlay or a second task runtime.
+
+**Evidence-led global supervision (0.42.0).** 总 Bot now starts cross-room status
+work with a read-only `supervisor brief`: one fresh snapshot of running and queued
+work, task blockers and ownership, recent replies/failures, outstanding supervisor
+receipts, and the timestamps behind every attention signal. Its completion gate
+separates dispatched, reported and verified work, checks every request point, and
+reports blocked or unreadable evidence instead of smoothing it into “done”. The
+canonical supervisor prompt now replaces an old installed persona and retires only
+its old child prefix; the isolated rolling memory and durable notes survive.
+
 **Touch density (0.27.0).** Wide tablets report a desktop-sized viewport, so width-only
 breakpoints never fired. Bot now detects touch capability (`any-pointer: coarse` or
 touch points up to 1600px) and switches to a real compact density: 47px header, 32px
@@ -50,12 +70,14 @@ message and starts the teammate after the caller's turn ends, resolving both
 stored names and display labels. The deferred receipt is a string-only target
 list and the awaited result is JSON round-tripped, so DSH's lossless-JSON tool
 boundary never sees an undefined `text`; both directions were verified
-(`scout → chief` reply `B2B-FINAL-0311`). The live work card is an ~85px strip by
-default: a moving glyph rail from you to the active bot, a stage ticker
-(waiting / tool / thinking / reply), an elapsed timer and a heartbeat, with the
-detailed phase/step view behind **详情**. After 20 seconds without a work update
-it says “已 N 秒无新事件 · 仍在等待模型/工具”, so a slow provider no longer
-looks like a frozen UI. The selected room no longer repeats its title and
+(`scout → chief` reply `B2B-FINAL-0311`). A running turn is reported in the header
+(`N 位在跑`), on the member rows and in the member rail. From 0.41.4 the actual targets
+also appear as member rows under the newest message: a comic thought cloud scrolls real
+reasoning beside the name, a real tool call swaps the cloud for an animated workbench, and
+one SVG paper plane per target leaves the sender and glides into the target avatar only
+when that member's first thought/reply arrives. (0.31–0.41.2 also drew a standalone work
+card there, removed in 0.41.3.) The
+selected room no longer repeats its title and
 `主 Bot · 值班协调 · 智能路由` header; room state and tools live in a left
 context rail, with search + **全库** pinned at its top, larger/bolder card text,
 a 34px member strip, a two-column scrolling live-activity list, and the
@@ -77,10 +99,8 @@ chat. See [`PRODUCT-0.32.md`](./PRODUCT-0.32.md).
 
 **Visible work and the 0.33 UI pass.** Every waiting, loading, routing, tool,
 reply and completion state now has a state-driven visual: boot sequence, aurora
-activity band, a global live rail of running bots, a mission-control work card
-with a phase rail, per-step timeline and durations, a turn-budget ring, a live
-reply draft, a route radar, a completion stamp and confetti, a working
-equalizer, a 60-minute activity waveform, a rotating wait card, an offline
+activity band, a global live rail of running bots, a working equalizer, a 60-minute
+activity waveform, a rotating wait card, an offline
 retry countdown, a command-palette spotlight with match marks, a scroll-progress
 jump pill and a room-switch blur lift. `GET /api/teamkit/work` now returns
 queue/active metadata and per-step durations, and live polling runs at 1.2 s
@@ -113,8 +133,8 @@ hidden-rail controls entirely. A new compact-only **团队** tab owns the full d
 members and diagnostic cards, while **任务板** remains separate. Tablet team
 cards use a full-width two-column grid; phones use one scrolling column. The
 desktop workbench is unchanged. Measured idle conversation heights are 355px at
-1024×768 and 512px at 390×844; the live phone layout keeps 265px of conversation
-plus the 190px work card and the visible composer.
+1024×768 and 512px at 390×844; the phone layout keeps the conversation plus the
+visible composer, with no work card taking a fixed slice of the screen.
 
 **Bot Studio structural redesign (0.35.0).** This replaces the dense admin-table
 silhouette rather than adding another layer of small effects. A large **Bot
@@ -122,8 +142,8 @@ Studio command deck** shows the room goal, real active-member orbit, current
 step, queue successor, honest task completion and latest API latency. The
 conversation is a separate rounded canvas and diagnostics move to a quiet right
 rail. Twenty new/redesigned motion effects are tied to real state; the deck
-contracts while work runs, and the live-work card sits outside transcript scroll
-so its header cannot be auto-scrolled away. A persisted **focus mode** (button,
+contracts while work runs, and the live state sits in the header and the member rail
+rather than in a card over the transcript. A persisted **focus mode** (button,
 settings, command palette or Ctrl+Shift+J) removes diagnostics and member noise.
 `lib/queue-policy.js` puts new direct work ahead of not-yet-started relay turns
 without interrupting a running turn; `/work` metadata now includes `nextBot`,
@@ -394,8 +414,9 @@ A page in the main column plus a row in the sidebar's More menu:
   instead of only a breakpoint. Below a 1080px panel the rail is still hidden by the
   container query (chat would fall under 440px); headers and the kanban stay full-width
   at every size.
-- **History and export** — the transcript pages backwards through the room log while
-  older records remain (`加载更早的消息`, scroll position preserved), and the settings
+- **History and export** — every room opens on the newest message (the empty-query search
+  result never auto-focuses the oldest row); the transcript pages backwards through the
+  room log while older records remain (`加载更早的消息`, scroll position preserved), and the settings
   sheet's export actions write the room as Markdown, JSON or HTML (rotated `.1`
   generation first, then the live log: metadata, room instructions, quoted messages,
   route decisions, system rows). The same Markdown action is in the command palette.
@@ -554,15 +575,19 @@ read and grow the same 基础信息 / 用户信息库 without creating a Bot roo
 room row named 总 Bot and rendered by the ordinary room surface (transcript, composer,
 task board, exports); its overview column carries the cross-room totals, per-room
 in-progress counts and its isolated notes. Room/member/collaboration edits and deletion
-are not offered because the reserved-room guard refuses them. The tool itself can read a
-room overview / transcript / task board, message a room's chief (the answer returns as a
-callback), and manage its own isolated long-term memory under
-`~/.dsh/teamkit/superbot/` via `remember` / `recall` / `forget`. The action set has no
-delete, shell, credential or arbitrary-HTTP capability, and every call is authorized
-against atlas's live child session.
+are not offered because the reserved-room guard refuses them. The tool itself can build
+a fresh cross-room `brief`, inspect durable `work` orders, `message` a chief with an
+objective/artifact/evidence contract, `append` to the same order, `verify` concrete
+evidence, `deliver` the result into the transcript, and manage isolated long-term notes
+under `~/.dsh/teamkit/superbot/` via `remember` / `recall` / `forget`. Notes may carry a
+source and `supersedes` link; `recall` can include that history explicitly. A task-read
+failure is explicitly unknown rather than an empty board. The action set has no delete,
+shell, credential or arbitrary-HTTP capability, and every call is authorized against
+atlas's live child session. The supervisor's own completion gate never treats dispatch
+as completion or a chief's report as independent verification.
 
 `/api/teamkit/rooms` keeps its historical contract (user rooms only). The panel passes
-`?includeSuper=1` to append the reserved row; a composer target of 全局发送 sends
+`?includeSuper=1` to append the reserved row; a composer target of 全局 sends
 `{all:true}` so every member of the room receives the message and answers, while an
 explicit `@member` in the text still wins.
 

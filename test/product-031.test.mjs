@@ -34,21 +34,17 @@ test('0.31 turns a bot-to-bot send into a deferred handoff', () => {
   assert.match(TEAM_PROTOCOL, /Do not wait for its reply in the same turn/)
 })
 
-test('0.31 live card is compact with a data-flow and stall indicator', () => {
+test('0.31 live progress moved to the header badges after 0.41.3', () => {
   const client = read('lib/client.js')
-  // 0.33 renamed the visual layer (tk4-) but kept the 0.31 contract: a compact
-  // card, a moving glyph rail, a stall indicator, and detail rows behind a toggle.
-  assert.match(client, /tk4-flowRail/)
-  assert.match(client, /tk4-ticker/)
-  assert.match(client, /tk-liveDots/)
-  assert.match(client, /data-stalled/)
-  assert.match(client, /无新事件 · 仍在等待模型/)
-  assert.match(client, /思考 · /)
-  assert.match(client, /输出 · /)
-  // 0.35 opens the real phase/timeline view by default; the toggle still
-  // collapses it when the operator wants a quiet transcript.
-  assert.match(client, /const \[expanded, setExpanded\] = useState\(true\)/)
-  assert.match(client, /expanded \? h\('div', \{ className: 'tk4-expand' \}/)
+  // 0.41.3 removed the in-transcript work card entirely: a running turn is now
+  // reported by the header status cluster and the member rows, so the card's
+  // data-flow rail, ticker, expand toggle and stall text must be gone.
+  assert.doesNotMatch(client, /tk4-flowRail|tk4-ticker|tk-liveDots|tk4-expand|function WorkCard\(/)
+  assert.doesNotMatch(client, /无新事件 · 仍在等待模型/)
+  // What still reports live work, from the same real rows:
+  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
+  assert.match(client, /liveWork \? h\('div', \{ className: 'tk4-liveRail'/)
+  assert.match(client, /WORK_STAGE\[w\.stage\]/)
 })
 
 test('0.31 queue results and quote routing are per-call and abort-aware', () => {
@@ -120,6 +116,11 @@ test('teamkit tool calls carry a specific live-step label', () => {
   assert.match(step.label, /团队协作 · 派发：collector/)
   const list = describeTool('teamkit', JSON.stringify({ action: 'tasks' }))
   assert.match(list.label, /团队协作 · 查看任务/)
+  const brief = describeTool('supervisor', JSON.stringify({ action: 'brief' }))
+  assert.equal(brief.activity, 'team')
+  assert.match(brief.label, /总 Bot · 全局简报/)
+  const tasks = describeTool('supervisor', JSON.stringify({ action: 'tasks', room: 'research' }))
+  assert.match(tasks.label, /总 Bot · 房间任务：research/)
 })
 
 test('package version is at least 0.32.0', () => {

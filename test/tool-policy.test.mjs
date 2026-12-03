@@ -59,7 +59,8 @@ test('supervisor is a pinned room row with guarded cross-room polling', () => {
   assert.match(client, /\? h\(SuperOverview, \{ room, labelOf, now: nowTs, onSelect:/)
   // A late poll cannot overwrite a newer room/event snapshot.
   assert.match(client, /ticket !== seq\.current/)
-  assert.match(client, /@container \(max-width:640px\)/)
+  // The reserved row has no overlay shell left, only the inline overview.
+  assert.doesNotMatch(client, /\.tk-superBody\{/)
 })
 
 test('supervisor reserved-room write routes have an explicit guard', () => {

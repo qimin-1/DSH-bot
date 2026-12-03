@@ -50,6 +50,12 @@ test('the coordinator persona coordinates and never does specialist work', () =>
   assert.ok(SUPER_BOT.persona.length > 1200)
   assert.match(SUPER_BOT.persona, /exactly one of you/)
   assert.match(SUPER_BOT.persona, /Never delete a room/)
+  assert.match(SUPER_BOT.persona, /COMPLETION GATE/)
+  assert.match(SUPER_BOT.persona, /supervisor brief/)
+  assert.match(SUPER_BOT.persona, /never as completed/)
+  assert.match(SUPER_BOT.persona, /supervisor work/)
+  assert.match(SUPER_BOT.persona, /delivered to the operator/)
+  assert.match(SUPER_BOT.persona, /supersedes=<old note id>/)
 })
 
 test('the supervisor is one hidden room that no import, list or delete can touch', () => {
@@ -103,6 +109,29 @@ test('supervisor notes are durable, deduplicated, redacted and isolated', () => 
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
+test('supervisor memory keeps source, confirmation and supersession provenance', () => {
+  const dir = tmp()
+  const file = path.join(dir, 'superbot', 'notes.json')
+  try {
+    const notes = new SuperNotes(file)
+    const first = notes.add('旧结论：research 没有开放任务', { source: 'supervisor brief 2026-12-03T10:00' })
+    const id = first.notes[0].id
+    const duplicate = notes.add('旧结论：research 没有开放任务', { source: 'supervisor brief 2026-12-03T10:05' })
+    assert.equal(duplicate.duplicate, true)
+    assert.ok(duplicate.note.lastConfirmedAt >= duplicate.note.firstSeenAt)
+    const replaced = notes.add('新结论：research 有 2 条开放任务', { source: 'supervisor brief 2026-12-03T11:00', supersedes: id })
+    assert.equal(replaced.ok, true)
+    assert.equal(replaced.notes.length, 1)
+    assert.equal(replaced.notes[0].supersedes, id)
+    const history = notes.history()
+    assert.equal(history.length, 2)
+    assert.equal(history[0].status, 'superseded')
+    assert.equal(history[0].supersededBy, replaced.notes[0].id)
+    assert.equal(notes.read().length, 1, 'stale conclusions stay out of active recall')
+    assert.equal(notes.add('无来源替代', { supersedes: 'missing' }).ok, false)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('a corrupt supervisor note file is quarantined, not silently overwritten', () => {
   const dir = tmp()
   const file = path.join(dir, 'notes.json')
@@ -137,7 +166,7 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
   // The supervisor tool exposes no destructive or arbitrary-execution action.
   const tool = index.slice(index.indexOf("name: 'supervisor'"))
   const enumLine = (tool.match(/action: \{ type: 'string', enum: \[([^\]]+)\]/) || [])[1] || ''
-  assert.match(enumLine, /'rooms', 'transcript', 'tasks', 'message', 'remember', 'recall', 'forget'/)
+  assert.match(enumLine, /'brief', 'work', 'rooms', 'transcript', 'tasks', 'message', 'append', 'verify', 'deliver', 'remember', 'recall', 'forget'/)
   assert.doesNotMatch(enumLine, /delete|remove|shell|exec|http/)
   // The supervisor's rolling memory and notes use a separate directory.
   assert.match(index, /path\.join\(store\.dir, 'superbot', 'memory'\)/)
@@ -155,9 +184,18 @@ test('panel wiring: supervisor as a room row, isolated notes view and real token
   // exit path and no dedicated send route.
   assert.match(client, /const superRoom = room && room\.super === true/)
   assert.match(client, /API \+ '\/superbot'/)
-  assert.match(client, /总 Bot：全局唯一，可跨房间协调/)
   assert.match(client, /className: 'tk-roomTab' \+ \(r\.super === true \? ' tk-roomTabSuper' : ''\)/)
   assert.match(client, /'独立记忆'/)
+  assert.match(client, /'工作单'/)
+  assert.match(client, /workOrders\.open/)
+  assert.match(client, /supervisor-delivery/)
+  // No banner or caption explains the reserved room to the user; the surface
+  // shows state only.
+  assert.doesNotMatch(client, /tk-superRoomBar/)
+  assert.doesNotMatch(client, /全局唯一|全局协调 ·/)
+  // The global composer target is labelled 全局, nothing longer.
+  assert.match(client, /icon\('users'\), h\('span', null, '全局'\)\)/)
+  assert.doesNotMatch(client, /全局发送|全局（全员回复）/)
   // Context rows show real tokens, not a rounded 0% for a 1M window.
   assert.match(client, /title: p \+ '% · ' \+ fmtTokens\(b\.contextUsed\)/)
   assert.match(client, /fmtTokens\(b\.contextUsed\)\)\)/)

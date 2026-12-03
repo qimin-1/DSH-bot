@@ -32,24 +32,27 @@ test('0.35 queue priority is wired to the real room queue', () => {
 test('0.37 workbench header uses real room and work state', () => {
   const client = read('lib/client.js')
   // 0.37 removed the decorative command deck; the same live state now drives
-  // the header status cluster, the member strip and the work card.
+  // the header status cluster and the global live rail. 0.41.3 removed the
+  // in-transcript work card, so the header is the only live surface.
   assert.doesNotMatch(client, /function DeckHero\(/)
   assert.match(client, /activeBots\.has\(b\.name\)/)
   assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
   assert.match(client, /workMeta && workMeta\.queue > 0/)
-  assert.match(client, /work\.length \? h\(WorkCard, \{ work, labelOf, meta: workMeta, turnTimeoutMs \}\) : null/)
-  assert.doesNotMatch(client, /body\.push\(h\(WorkCard/)
+  assert.doesNotMatch(client, /function WorkCard\(/)
+  assert.doesNotMatch(client, /h\(WorkCard,/)
   assert.match(client, /onClick: \(\) => openBotSheet\(b\)/)
   assert.match(client, /onClick: \(\) => setTab\('tasks'\)/)
 })
 
-test('0.35 has twenty visible motion implementations and reduced-motion coverage', () => {
+test('0.35 keeps its motion implementations and reduced-motion coverage', () => {
   const client = read('lib/client.js')
+  // 0.41.3 removed the work-card-only keyframes; 0.41.4 replaced the old wait
+  // card with the in-row presence, so its waitEclipse is gone as well.
   const effects = [
     'tk5-meshFloat', 'tk5-beacon', 'tk5-orbitSpin', 'tk5-coreBreathe', 'tk5-nodePulse',
     'tk5-currentScan', 'tk5-waveGrow', 'tk5-roomReveal', 'tk5-tabGlow', 'tk5-messageArrive',
-    'tk5-checkPop', 'tk5-focusAura', 'tk5-sendCharge', 'tk5-voiceWave', 'tk5-liveSheen',
-    'tk5-phaseTravel', 'tk5-stepScan', 'tk5-waitEclipse', 'tk5-taskBurst', 'tk5-reconnect',
+    'tk5-checkPop', 'tk5-focusAura', 'tk5-sendCharge', 'tk5-voiceWave',
+    'tk5-taskBurst', 'tk5-reconnect',
   ]
   for (const name of effects) assert.ok(client.includes('@keyframes ' + name), 'missing keyframes: ' + name)
   const reduce = client.slice(client.lastIndexOf('@media (prefers-reduced-motion:reduce)'))
@@ -57,8 +60,7 @@ test('0.35 has twenty visible motion implementations and reduced-motion coverage
     '.tk5-deck', '.tk5-deckMesh i', '.tk5-liveBeacon', '.tk5-orbitRing', '.tk5-orbitCoreGlow',
     '.tk5-orbitNode.is-live>span', '.tk5-currentWork::after', '.tk5-miniWave i', '.tk-msg',
     '.tk-composerCard:focus-within::before', '.tk-send.is-charging::before', '.tk4-micBtn.is-on',
-    '.tk4-live.is-live::after', '.tk4-phase[data-state="now"]', '.tk4-step[data-state="now"]::after',
-    '.tk4-waitOrb::before', '.tk-task.tk4-successGlow', '.tk-connBanner::after',
+    '.tk-toolSprite', '.tk-task.tk4-successGlow', '.tk-connBanner::after',
   ]) assert.ok(reduce.includes(selector), 'missing reduced-motion selector: ' + selector)
 })
 

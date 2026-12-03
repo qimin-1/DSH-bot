@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-12-02 (plugin 0.40.0).
+Last reviewed: 2026-12-03 (plugin 0.43.0).
 
 ## Sources
 
@@ -100,6 +100,46 @@ verbatim.
 | WCAG 2.2 SC 2.4.11 — Focus Not Obscured | Sticky headers/footers and non-modal overlays can obscure focus; modal dialogs should take and contain focus. | Topmost `[role="dialog"]` traps Tab and receives initial focus; `:focus-visible` uses a 2px token outline. |
 | MDN — AbortController | A signal can cancel fetch and body consumption. | Not used for “stop run”: the send route is detached and the turn belongs to the host, so aborting the panel request would not cancel the bot. The UI does not claim to stop it. |
 
+### 0.43 durable work, background handoffs and memory provenance
+
+The operator-supplied Muse architecture document was reviewed in full. Its useful parts
+are executable lifecycle boundaries, not its product-specific catalog or persona text.
+
+| Document mechanism | Adopted in this plugin | Boundary |
+| --- | --- | --- |
+| A task stays open until its result reaches the user | `delivered` is a host-owned state set only when a `supervisor-delivery` event reaches the supervisor transcript | Queue acceptance, a chief reply and a memory write are not delivery |
+| New requirements update the existing task rather than starting a second writer | `append` keeps the work id and reuses the room's serial queue; queued text is revised, running work gets a serialized follow-up | A delivered order rejects append instead of being silently rewritten |
+| Background results arrive as handoffs | Existing chief callbacks advance `reported`; Atlas must inspect evidence before `verified` and `delivered` | No polling loop and no fabricated progress |
+| Unknown outcomes are not retried blindly | Restart recovery marks queued/running work `interrupted`; a late real callback may resolve it | No automatic replay of potentially completed work |
+| Durable goals and tracking are distinct from notes | Work orders have objective, artifact, acceptance evidence, status and history | Notes are not used as proof of delivery |
+| Memory has source and replacement history | Notes carry source, first/last confirmation and `supersedes`/`supersededBy` links | Active recall hides superseded conclusions; history is inspectable |
+
+Not copied: Muse-specific connectors, wallet/payment flows, external account OAuth,
+model identity, Feed/Ideas/Library tabs, browser/VM implementation, or a second runtime.
+The plugin also does not invent hourly “self improvement” jobs. Existing room routines
+remain the scheduling surface; a one-time work order never becomes recurring implicitly.
+
+### 0.42 supervisor orchestration references
+
+The supervisor-specific distillation combines the already adopted Anthropic
+orchestrator/worker pattern above with the operator's Skill 1 rules. It does not add
+another runtime or expose another UI surface.
+
+| Source / rule | What was adopted | Concrete result |
+| --- | --- | --- |
+| Anthropic multi-agent orchestrator/worker | The lead owns the objective and synthesis; workers own bounded execution and return evidence. | Atlas still delegates only to each room's fixed chief; no direct member control or second supervisor. |
+| Skill 1 C1/C2 | Answer first; split multi-step work into points and restate goal, approach and intent. | Atlas's `OPERATING LOOP`, without forcing ceremony onto a direct question. |
+| Skill 1 C3/C5/C6 | Quantified completion accounting, sourced facts and self-verification before “done”. | `COMPLETION GATE` separates done / partial / waiting / blocked and reported / verified. |
+| Skill 1 C19 | A current-state answer must read the current source, not a stale in-memory summary. | Every `brief` call rebuilds its snapshot from current rooms, events, work and native task boards; there is no brief cache. |
+| Skill 1 C21 | A blocker names what is missing, why it stops progress and the next owner/action. | Task-read failures and dependency-blocked tasks remain visible instead of becoming zero/idle. |
+| Skill 1 C16 | Next actions may be suggested with basis and confidence, never treated as facts or self-authorization. | Atlas may offer 2–5 options; destructive/external actions still require human approval. |
+
+Deliberately not imported into Atlas: the private user framework, per-turn chat-file
+archiving, repository-tier ceremonies unrelated to supervision, arbitrary shell/HTTP
+access, and an always-on autonomous loop. The brief is bounded (200 events per room,
+12 open tasks shown per room) while totals retain the full supplied snapshot. These
+bounds are implementation limits, not claims that older history does not exist.
+
 ## Not adopted, and why
 
 “Not adopted” is a design decision, not an oversight. Each row names the cost that
@@ -124,7 +164,7 @@ made it a bad fit and the condition that would make it worth revisiting.
 | Source | What it says | How it was used |
 | --- | --- | --- |
 | Temporal — durable execution | Record step history outside worker memory and restore state after a crash. | Native timeout keeps the child id and original task in a durable paused checkpoint; resume is explicit, never automatic replay. https://docs.temporal.io/temporal |
-| Nielsen Norman Group — progress indicators | Give immediate feedback, show completed/current-step detail, and do not fabricate progress. | The full-screen work view uses real route/session/tool/reply events, elapsed time and real step counts; moving glyphs carry no invented percentage. https://www.nngroup.com/articles/progress-indicators/ |
+| Nielsen Norman Group — progress indicators | Give immediate feedback, show completed/current-step detail, and do not fabricate progress. | The in-chat work card uses real route/session/tool/reply events, elapsed time and real step counts; moving glyphs carry no invented percentage. https://www.nngroup.com/articles/progress-indicators/ |
 
 For ACP, only the real `initialize` + `session/new` handshake proves protocol support.
 A filename, known recipe or `--version` output proves neither ACP nor working
@@ -189,12 +229,12 @@ What was deliberately **not** copied:
 
 | Source | Finding used | Result in this plugin |
 |---|---|---|
-| Nielsen Norman Group — Response times: the 3 important limits | 0.1 s feels instant; 1 s keeps flow; 10 s is the attention limit. Feedback matters most when response time is variable. | The panel acknowledges a send immediately, shows a rotating wait card with real elapsed seconds, and switches to a phase/step view for long turns instead of a static spinner. |
-| Nielsen Norman Group — Progress indicators | Indeterminate indicators suit ~2–10 s; a percent-done view suits 10 s+ or known steps; a static “Loading…” hides stalls. | The work card shows elapsed time, completed steps and the current phase; it deliberately does not invent a completion percentage. |
-| Nielsen Norman Group — Animation purpose | Animation should give feedback, explain a state change, orient navigation, or signpost gestures; irrelevant or competing motion hurts. | Each of the 20 effects is bound to a real state (boot, wait, route, tool, reply, done, error, offline, unread); decorative layers are limited to one moving accent per region. |
+| Nielsen Norman Group — Response times: the 3 important limits | 0.1 s feels instant; 1 s keeps flow; 10 s is the attention limit. Feedback matters most when response time is variable. | The panel acknowledges a send immediately by showing the target's name and avatar in place; the header badge switches to `N 位在跑`, and no extra surface is opened over the conversation. |
+| Nielsen Norman Group — Progress indicators | Indeterminate indicators suit ~2–10 s; a percent-done view suits 10 s+ or known steps; a static “Loading…” hides stalls. | The thought cloud scrolls actual reasoning when supplied; the paper plane orbits until the target's first thought/reply arrives. Neither invents a completion percentage or a fake status sentence. |
+| Nielsen Norman Group — Animation purpose | Animation should give feedback, explain a state change, orient navigation, or signpost gestures; irrelevant or competing motion hurts. | The bloom cloud, working toolbench and flight are bound to real `thought` / `stage=tool` / target state. A relay carries the real sender. Reduced-motion disables the loops. |
 | MDN — `prefers-reduced-motion` | Keep normal motion as the default, then replace or remove it inside the media query; scaling/panning is a vestibular trigger. | The 0.33 block has a full reduced-motion section covering every new selector; verified in a real browser (`animation-name: none`). |
-| OpenAI Agents SDK — traces and spans | A run is a nested trace: agent turn, model generation, tool call, handoff, each with timing. | The expanded work card is a compact trace: route → think → tool → reply, per-bot rows, per-step durations, current step, queue position. |
-| Vercel AI SDK — chatbot status | `submitted`, `streaming`, `ready` and `error` are distinct states; the UI needs a loading state and a retry path. | Wait card (submitted), live draft (best-effort streaming equivalent), done stamp (ready), error pulse + retry (error). The host does not expose token streaming, so the draft is explicitly a bounded preview. |
+| OpenAI Agents SDK — traces and spans | A run is a nested trace: agent turn, model generation, tool call, handoff, each with timing. | The host records every step as a work row (route → think → tool → reply, per-bot, with durations and queue position); the panel consumes those rows for the header badge, member rows and member rail instead of drawing its own copy of the trace. |
+| Vercel AI SDK — chatbot status | `submitted`, `streaming`, `ready` and `error` are distinct states; the UI needs a loading state and a retry path. | Target presence row (submitted), live `preview` in place (best-effort streaming), reply (ready), failure row + retry (error). The host does not expose token streaming, so the preview is explicitly bounded and never presented as a complete reply. |
 | OpenMausBot — activity/status panel | A live turn needs a visible actor, current step, elapsed time and recent activity; queueing should be visible. | Global live rail (one chip per running bot), queue chip, active/step/elapsed stats, 60-minute activity waveform. |
 
 What was deliberately **not** done:
@@ -264,8 +304,9 @@ Own design choices: warm-paper light surfaces, deep-navy dark surfaces, violet
 for intent and cyan for live work, one deep command deck rather than many glowing
 cards, rounded-square avatars, asymmetric bubbles, and a compact live deck. The
 last choice came from measured browser geometry: a full idle deck is useful, but
-once a 200px live-work card appears it must yield vertical space to the current
-reply and composer.
+while work runs it must yield vertical space to the current reply and composer —
+live state belongs in the header and member rail, not in a block inserted above
+the composer.
 
 ## Configuration surface
 

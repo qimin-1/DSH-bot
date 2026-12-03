@@ -40,7 +40,7 @@ test('0.34 adds the humanization features', () => {
 test('0.34 CSS affordances are present and reduced-motion covered', () => {
   const client = read('lib/client.js')
   for (const name of [
-    'tk4-failChip', 'tk4-queueChip', 'tk4-liveMore', 'tk4-toastIcon::after',
+    'tk4-queueChip', 'tk4-liveMore', 'tk4-toastIcon::after',
     'tk-dateSep', 'tk-col[data-drop', 'tk-task[data-status="in_progress"]::before',
     'tk-codePre::-webkit-scrollbar', 'tk4-searchChip', 'tk-composerInput{transition:height',
   ]) {
@@ -48,7 +48,7 @@ test('0.34 CSS affordances are present and reduced-motion covered', () => {
   }
   const reduceAt = client.lastIndexOf('@media (prefers-reduced-motion: reduce)')
   const reduce = client.slice(reduceAt)
-  for (const name of ['tk4-editRibbon', 'tk4-msgSkelRow', 'tk4-failChip', 'tk4-toastIcon::after', 'tk4-micBtn.is-on']) {
+  for (const name of ['tk4-editRibbon', 'tk4-msgSkelRow', 'tk4-queueChip', 'tk4-toastIcon::after', 'tk4-micBtn.is-on']) {
     assert.ok(reduce.includes(name), 'missing reduced-motion entry: ' + name)
   }
 })

@@ -73,14 +73,18 @@ test('native timeout paths pause instead of forgetting the child', () => {
   assert.match(index, /sendTimeoutMs: cfg\.sendTimeoutMs/)
 })
 
-test('the panel exposes resume and a full-screen live work view fed by real rows', () => {
+test('the panel exposes resume and no live-work surface of its own', () => {
   const client = read('lib/client.js')
   assert.match(client, /API \+ '\/resume'/)
   assert.match(client, /bot\.pendingTurn/)
-  assert.match(client, /function WorkTheater\(/)
-  assert.match(client, /return createPortal \? createPortal\(surface, document\.body\) : surface/)
-  assert.match(client, /setTheater\(true\)/)
-  assert.match(client, /setHandoff\(\{ from, to: focusId, at: Date\.now\(\) \}\)/)
+  // 0.41.2 removed the full-screen overlay; 0.41.3 removed the in-transcript
+  // work card too. A running turn is reported by the header badges and the
+  // member rows only, so neither the overlay nor the card may come back.
+  assert.doesNotMatch(client, /function WorkTheater\(/)
+  assert.doesNotMatch(client, /tk-workTheater|createPortal|setTheater/)
+  assert.doesNotMatch(client, /function WorkCard\(/)
+  assert.doesNotMatch(client, /tk4-live\b|tk4-phases|tk4-timeline|tk4-expand/)
+  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
   assert.match(client, /turnTimeoutMs = Number\(status && status\.runDefaults && status\.runDefaults\.sendTimeoutMs\)/)
 })
 

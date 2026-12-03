@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.43.0 — 2026-12-03
+
+The supervisor now owns a durable work-order lifecycle, not just a status brief.
+
+- **Every chief assignment becomes a persistent work order.** It stores the objective,
+  expected artifact, acceptance evidence, room/chief, revisions and timestamped lifecycle
+  events in an atomic JSON ledger. The existing serial room queue drives it; there is no
+  second task runtime or parallel task board.
+- **Work is closed only when it reaches the operator.** `queued → running → reported →
+  verified → delivered` is explicit. Failed, interrupted and verified-but-undelivered
+  orders remain open. `verify` requires concrete evidence, and `deliver` emits one
+  `supervisor-delivery` transcript event exactly once; remembering a result is not delivery.
+- **New requirements join the same work.** `append` keeps the work id and increments its
+  revision. It edits a not-yet-started queued turn or serializes another turn to the same
+  chief, never opening a parallel writer. Delivered work rejects further appends.
+- **Recovery never guesses.** A restart changes queued/running orders to `interrupted`
+  (unknown outcome) and never replays them. A real late callback may resolve that state;
+  otherwise Atlas must read the room before deciding what to do. Failure and unknown
+  outcomes can be delivered honestly instead of disappearing.
+- **Memory gains provenance.** Supervisor notes can record a source and supersede an old
+  conclusion. Active recall sees only current notes; history preserves the old record,
+  replacement link and first/last confirmation timestamps. Existing notes remain valid.
+- **The existing overview shows the real state.** Open work, awaiting verification and
+  unknown outcomes appear in the current supervisor column, with no overlay, tutorial or
+  new autonomous permission. New tests cover lifecycle, append/resume, idempotent delivery,
+  restart recovery, corrupt storage, authorization and memory supersession.
+
+## 0.42.0 — 2026-12-03
+
+The global supervisor now works from fresh evidence and audits completion.
+
+- **A new read-only `supervisor brief` gives Atlas one cross-room control snapshot.**
+  It combines current room rosters, live/queued work, native task state, recent event
+  evidence and supervisor receipts. Each room exposes explicit signals for running,
+  queued, dependency-blocked, unowned-open, latest-turn-failed, awaiting-receipt and
+  task-read-failed states. A task read failure is unknown, never a healthy empty board.
+- **Dispatch, report and verification are separate states.** The supervisor persona now
+  answers direct questions first, breaks down multi-step requests, delegates with one
+  owner and acceptance evidence, waits for callbacks, re-reads current state before a
+  follow-up, and audits every request point before its final answer. “Queued” or
+  “replied” is never promoted to “verified” without concrete evidence.
+- **Blocked work stays actionable.** The brief retains blocked dependency ids, unowned
+  open tasks, recent failure text and evidence timestamps, with the completion policy
+  beside the data. Open rows are bounded to 12 per room without undercounting totals;
+  event reads use the existing 200-record tail per room and disclose that window.
+- **Existing installs actually receive the new supervisor.** The canonical Atlas
+  persona is now repaired when it differs, and the old child session/paused turn is
+  retired so its cached prefix cannot preserve the old role. Supervisor rolling memory,
+  durable notes, run budgets and the reserved room itself are preserved. Loading the
+  same version again does not reset a newly bound child.
+- The supervisor remains read-only apart from its own notes and chief-bound messages:
+  no delete, shell, credential or arbitrary-HTTP action was added, and no UI overlay,
+  work card or tutorial copy was introduced. Existing live work rows now name the
+  actual supervisor action (for example `总 Bot · 全局简报`) instead of a generic tool call.
+
+## 0.41.4 — 2026-12-03
+
+Rooms open on the newest message; a running turn is drawn beside its members.
+
+- **Opening a room no longer lands on old history.** The empty-query `searchHit` was being
+  converted into an automatic `focusKey` on the first entry, so an `scrollIntoView` call
+  overrode the latest-message snap after every room switch. Auto-focus now requires a real
+  query. The room-open snap also runs in a layout effect with `scrollTo({behavior:'instant'})`,
+  cancels any in-flight smooth scroll, and follows late font/layout growth once.
+- **The target appears before its reply.** A send immediately creates one in-transcript
+  member row per actual target (name + avatar), before the HTTP response. Global targets
+  are known from the composer; an auto-route placeholder is replaced by the resolved list.
+  Each row stays until that member replies or fails; no full-screen overlay or separate
+  work card comes back.
+- **A comic thought cloud sits right beside the member name.** It blooms in place and
+  scrolls the real `work.thought` (or live `preview`) as those fields grow; when no
+  reasoning is supplied it shows animated dots instead of fabricated text. During a real
+  tool call the cloud becomes a small animated workbench with monitor, keys, hammer, saw,
+  floating coin blocks and a hopping 8-bit sprite.
+- **Messages are real paper planes with a real destination.** One SVG flight per target
+  starts at the user's right-hand bubble, approaches on a curve, loops around a free-space
+  ellipse, and only glides into the target avatar when that member produces its first
+  thought/reply. Relay work rows carry the real `flightFrom`, so bot → bot handoffs get the
+  same treatment. Reduced-motion users see no looping motion. Global sends create one
+  plane per member, and pending presence is cleared only when all targets finish.
+
+## 0.41.3 — 2026-12-03
+
+The work card is gone too; the header reports a running turn.
+
+- **A running turn adds nothing to the transcript.** The `WorkCard` that expanded itself
+  below the conversation on every send (阶段 / 你→成员 flow rail / ticker / per-member
+  timeline / draft preview / confetti / done stamp) is removed, together with its state,
+  its `turnTimeoutMs` ring, and the `work.length ? h(WorkCard…)` mount.
+- What still reports a run, from the same real `/work` rows: the header status cluster
+  (`N 位在跑`), the per-member working indicator, and the live rail of member chips while
+  any bot is running. (0.41.4 adds the target's own in-row presence, thought cloud and
+  flight next to those badges; it does not bring back the standalone card.)
+- Dead CSS went with it: every `tk-live*`, `tk4-live*` card rule, the card's phases /
+  flow / ticker / peek / expand / bot-row / timeline / step / draft / radar / stamp /
+  confetti rules, their keyframes, and the corresponding forced-colors and
+  reduced-motion entries.
+
+## 0.41.2 — 2026-12-03
+
+The full-screen work view is gone.
+
+- **A running turn no longer opens an overlay.** The `WorkTheater` surface, its 全屏
+  button, its Esc/focus-trap/scroll-lock plumbing, the handoff animation state and the
+  `react-dom` portal import are removed. (The in-chat card this entry mentions was
+  removed as well in 0.41.3; the header badges and member rows are the live surface.)
+- Dead CSS went with it (`tk-workTheater`, `tk-theater*`, `tk-handoffTravel`,
+  `tk-flowGlyph`, `tk-liveToggle` and the reduced-motion overrides).
+
+## 0.41.1 — 2026-12-03
+
+Copy and surface cleanup; no behaviour change.
+
+- **The global target is just 全局.** The picker option, the trigger label, the composer
+  ribbon and the placeholder no longer narrate what a global send does; the control
+  names its target.
+- **No explanatory banner around 总 Bot.** The reserved room opens on the same surface
+  as any other room: the tutorial strip, the subtitle captions and the settings hint
+  are gone, together with their CSS. The shield row, its highlight and its position
+  stay.
+
 ## 0.41.0 — 2026-12-03
 
 The supervisor becomes a room, and the composer gains a global target.
@@ -13,7 +134,7 @@ The supervisor becomes a room, and the composer gains a global target.
   counts and the isolated notes; room/member/collaboration edits and deletion stay
   hidden because the reserved-room guard refuses them. Existing installs have the room
   title and member label repaired to 总 Bot at startup.
-- **The composer can address the whole room.** The target picker gains 全局发送 next to
+- **The composer can address the whole room.** The target picker gains 全局 next to
   自动路由: `POST /send {all:true}` fans the message out to every member, who each answer
   in the same transcript. An explicit `@member` still wins over the picker. Broadcasts
   skip the per-member completion callback, which otherwise made the chief re-dispatch
@@ -27,7 +148,7 @@ The supervisor becomes a room, and the composer gains a global target.
 
 ## 0.40.0 — 2026-12-02
 
-Long-turn recovery, a simpler honest ACP picker, and a full-screen real work view.
+Long-turn recovery, a simpler honest ACP picker, and a live work surface.
 
 - **Native turns no longer self-destruct at 120 seconds.** The bundle now agrees with
   the code at a 1-hour default (bounded 1 minute–4 hours), `/status` exposes the real
@@ -48,12 +169,11 @@ Long-turn recovery, a simpler honest ACP picker, and a full-screen real work vie
   bounded `agentDirs`, reports directory count/truncation/read errors, and treats the
   real initialize + session/new handshake—not `--version`—as proof. Manual binding is
   retained under 高级 for commands discovery cannot find.
-- **Work is a full-screen live view.** A new run opens the real event-backed theater;
-  it shows route/thinking/tool/reply stages, all participating bots, live counters,
-  recent real steps and a focus-change handoff animation. The layout has no internal
-  page scroll, supports Esc/focus trapping/background scroll lock, respects reduced
-  motion, and renders through a DOM portal so DSH chrome and ancestor stacking
-  contexts cannot cover or clip it. The inline card remains available after 缩小.
+- **Work is visible while it runs.** A run was surfaced by a full-screen overlay and an
+  in-chat card, both fed by the real work rows. (The overlay went in 0.41.2 and the card
+  in 0.41.3 — both were second surfaces for data the header already shows and they got
+  in the way of the conversation. Live state now appears only as header badges, the
+  per-member working indicator and the member rail.)
 
 ## 0.39.0 — 2026-12-02
 
