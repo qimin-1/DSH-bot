@@ -15,7 +15,9 @@ test('0.36 top bar keeps only working controls', () => {
   assert.match(drawerPart.slice(0, 900), /筛选房间/)
   // The borrowed product name was replaced by the current room.
   assert.doesNotMatch(client, />Bot Studio</)
-  assert.match(client, /className: 'tk-topTitle' \}, room \? \(room\.title \|\| room\.name\) : 'Bot'\)/)
+  assert.match(client, /className: 'tk-topTitle' \}, roomTitle\)/)
+  // The supervisor room renders its own display title through the same element.
+  assert.match(client, /const roomTitle = room \? \(room\.super === true \? '总 Bot' : \(room\.title \|\| room\.name\)\) : 'Bot'/)
   // Three icon actions: collapse list, 全库搜索, 创建房间 (plus the settings button).
   assert.match(client, /'aria-label': '全库搜索'/)
   assert.match(client, /'aria-label': '创建房间'/)

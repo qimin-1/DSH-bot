@@ -149,12 +149,15 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
   assert.match(index, /store, memory: memoryFor\(w\.room\), room: w\.room, bot: b,/)
 })
 
-test('panel wiring: supervisor entry, isolated notes view and real token usage', () => {
+test('panel wiring: supervisor as a room row, isolated notes view and real token usage', () => {
   const client = read('lib/client.js')
-  assert.match(client, /function SuperPanel\(\{ onClose \}\)/)
+  // The supervisor is selected like any room, so the panel needs no overlay
+  // exit path and no dedicated send route.
+  assert.match(client, /const superRoom = room && room\.super === true/)
   assert.match(client, /API \+ '\/superbot'/)
-  assert.match(client, /room: 'supervisor', bot: 'atlas'/)
   assert.match(client, /总 Bot：全局唯一，可跨房间协调/)
+  assert.match(client, /className: 'tk-roomTab' \+ \(r\.super === true \? ' tk-roomTabSuper' : ''\)/)
+  assert.match(client, /'独立记忆'/)
   // Context rows show real tokens, not a rounded 0% for a 1M window.
   assert.match(client, /title: p \+ '% · ' \+ fmtTokens\(b\.contextUsed\)/)
   assert.match(client, /fmtTokens\(b\.contextUsed\)\)\)/)

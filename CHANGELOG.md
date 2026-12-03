@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.41.0 — 2026-12-03
+
+The supervisor becomes a room, and the composer gains a global target.
+
+- **总 Bot is now an ordinary room row, pinned first.** The separate overlay
+  workbench is gone: selecting it opens the same transcript, composer, task board and
+  settings surface as any other room, so switching to another room is one click and no
+  longer needs a back-navigation layer. `/api/teamkit/rooms?includeSuper=1` exposes the
+  hidden row to the operator panel only; every other caller keeps the historical
+  `#list` contract. Its overview column shows cross-room totals, per-room in-progress
+  counts and the isolated notes; room/member/collaboration edits and deletion stay
+  hidden because the reserved-room guard refuses them. Existing installs have the room
+  title and member label repaired to 总 Bot at startup.
+- **The composer can address the whole room.** The target picker gains 全局发送 next to
+  自动路由: `POST /send {all:true}` fans the message out to every member, who each answer
+  in the same transcript. An explicit `@member` still wins over the picker. Broadcasts
+  skip the per-member completion callback, which otherwise made the chief re-dispatch
+  until the turn budget ran out.
+- **Verification.** 214/214 tests locally, on <host> and in a clean copy, including new
+  behaviour tests for the opt-in supervisor row, the broadcast fan-out (one user bubble,
+  N dispatches, N replies, zero callbacks), mention precedence and the reserved-room
+  write guards. Authenticated browser: the supervisor row is first and highlighted,
+  switching to research-lab needs no back step, and a global send returned four
+  independent replies.
+
 ## 0.40.0 — 2026-12-02
 
 Long-turn recovery, a simpler honest ACP picker, and a full-screen real work view.

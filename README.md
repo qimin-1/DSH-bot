@@ -550,11 +550,21 @@ route may delete a shared fact. A normal chat or the Super Agent can therefore
 read and grow the same 基础信息 / 用户信息库 without creating a Bot room.
 
 `supervisor` is the third tool and exists only for the single global supervisor bot
-(`atlas`, hidden `supervisor` room). It can read a room overview / transcript / task
-board, message a room's chief (the answer returns as a callback), and manage its own
-isolated long-term memory under `~/.dsh/teamkit/superbot/` via `remember` / `recall` /
-`forget`. The action set has no delete, shell, credential or arbitrary-HTTP capability,
-and every call is authorized against atlas's live child session.
+(`atlas`). It lives in one reserved room, shown to the operator as the first, highlighted
+room row named 总 Bot and rendered by the ordinary room surface (transcript, composer,
+task board, exports); its overview column carries the cross-room totals, per-room
+in-progress counts and its isolated notes. Room/member/collaboration edits and deletion
+are not offered because the reserved-room guard refuses them. The tool itself can read a
+room overview / transcript / task board, message a room's chief (the answer returns as a
+callback), and manage its own isolated long-term memory under
+`~/.dsh/teamkit/superbot/` via `remember` / `recall` / `forget`. The action set has no
+delete, shell, credential or arbitrary-HTTP capability, and every call is authorized
+against atlas's live child session.
+
+`/api/teamkit/rooms` keeps its historical contract (user rooms only). The panel passes
+`?includeSuper=1` to append the reserved row; a composer target of 全局发送 sends
+`{all:true}` so every member of the room receives the message and answers, while an
+explicit `@member` in the text still wins.
 
 An agent whose host exposes a curated tool list (the Super Agent main Session exposes
 its `orchestrator_*` tools plus bash/job/file tools, not plugin tools) reaches the same

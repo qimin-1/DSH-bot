@@ -47,18 +47,18 @@ test('model-called fact deletion is denied by default; only operator HTTP opts i
   assert.match(index, /fact-delete is operator-HTTP only/)
 })
 
-test('supervisor workbench is a full three-column page with guarded polling', () => {
-  assert.match(client, /className: 'tk-superRoot'/)
-  assert.match(client, /className: 'tk-superBody'/)
-  assert.match(client, /grid-template-columns:220px minmax\(0,1fr\) 280px/)
-  assert.match(client, /className: 'tk-superRooms'/)
-  assert.match(client, /className: 'tk-superMain'/)
-  assert.match(client, /className: 'tk-superSide'/)
-  assert.doesNotMatch(client, /tk-sheet tk-superSheet/)
+test('supervisor is a pinned room row with guarded cross-room polling', () => {
+  // 0.41: the separate overlay is gone. The supervisor renders through the
+  // ordinary room surface, so switching to another room is a single click.
+  assert.doesNotMatch(client, /function SuperPanel\(/)
+  assert.doesNotMatch(client, /className: 'tk-superRoot'/)
+  assert.match(client, /function SuperOverview\(/)
+  assert.match(client, /className: 'tk-roomTab' \+ \(r\.super === true \? ' tk-roomTabSuper' : ''\)/)
+  assert.match(client, /const pinned = list\.filter\(\(r\) => r\.super === true\)/)
+  assert.match(client, /getJSON\(API \+ '\/rooms\?includeSuper=1'\)/)
+  assert.match(client, /\? h\(SuperOverview, \{ room, labelOf, now: nowTs, onSelect:/)
   // A late poll cannot overwrite a newer room/event snapshot.
   assert.match(client, /ticket !== seq\.current/)
-  // Reading history does not get yanked to the bottom on every poll.
-  assert.match(client, /stickRef\.current = el\.scrollHeight - el\.scrollTop - el\.clientHeight < 48/)
   assert.match(client, /@container \(max-width:640px\)/)
 })
 
