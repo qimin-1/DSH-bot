@@ -1,5 +1,124 @@
 # Changelog
 
+## 0.48.0 — 2026-12-04
+
+The supervisor can create a standalone Bot by itself.
+
+- **New `bot-create` supervisor action.** It creates a one-to-one standalone Bot with no
+  room: `label` plus `persona`, or a known catalog role. An optional valid slug sets the
+  internal name; otherwise a unique `bot-…` name is generated. The result is the same
+  `standalone` record the panel creates, so it appears under 独立 Bot and keeps its own
+  session, model and compacted memory.
+- **Same limits as the panel path.** The template validator still enforces the name
+  grammar, one-bot rule, persona requirement, model/budget checks and the no-credentials
+  rule. The `chief` slug, existing names and the 100-standalone ceiling are refused. The
+  reserved supervisor room is never a target.
+- **Audited in the supervisor transcript.** `supervisor-bot-create` records the target
+  name and label; the room rail refreshes when the audit event arrives. `supervisor rooms`
+  now also returns `standaloneBots`, so Atlas can see what it created. The persona says
+  `message` can address a standalone Bot directly.
+- **No deletion.** The supervisor tool still has no delete/remove action; deleting a
+  standalone Bot remains operator-only.
+- Tests: supervisor authorization, catalog/custom creation, audit, duplicate/chief
+  refusal and `rooms.standaloneBots`; 256 tests pass.
+
+## 0.47.0 — 2026-12-04
+
+A standalone Bot that is not a room.
+
+- **New 独立 Bot section in the left rail.** Its `+` opens a dedicated create sheet
+  (role library, display name, optional internal name, persona). The result appears in
+  that section, not in the room list, and opens a one-to-one chat.
+- **No chief is injected and no room controls are shown.** A standalone bot is exactly
+  one bot with `lead` equal to itself; the chat hides task/team tabs, room settings,
+  room overview, global send and the target picker. The composer addresses that bot
+  directly.
+- **The data stays in the existing store as a `standalone` record.** This is deliberate:
+  session binding, context budget, model resolution, compacted memory, event feed and
+  cancellation reuse the room machinery instead of becoming a second runtime. The panel
+  and the room APIs never expose it as a room; `/api/teamkit/standalone` is the operator
+  surface.
+- **Team semantics are refused.** `teamkit` returns an explicit error inside a
+  standalone turn, member/room write routes reject it, and the prompt omits the team
+  protocol and archive hint. A standalone bot cannot add members, become a room lead or
+  use room tasks.
+- **Editing and deletion are explicit.** The member sheet can change persona/model/run
+  settings and carries a `删除独立 Bot` action; the existing operator remove route is
+  reused. There is no silent conversion between a room and a standalone bot.
+- Tests: standalone store/prompt/API/send/guard contracts; 255 tests pass.
+
+## 0.46.0 — 2026-12-04
+
+The supervisor can create rooms and add members, inside an audited and bounded path.
+
+- **Two new supervisor actions.** `room-create` creates a normal room from a name,
+  optional title/goal/instructions and up to ten members; a room with no explicit
+  members starts with the fixed Chief. `member-add` adds up to ten catalog or custom
+  members to an existing non-reserved room. Custom members still need their own persona.
+- **The existing room contract is the validator.** Creation goes through the same
+  template parser used by imports, so room-name grammar, the 200-member ceiling,
+  persona/provider/model/run-budget checks and the no-credentials rule all still apply.
+  Existing names, the `supervisor` reserved name and a 100-room ceiling are refused;
+  neither action can target the reserved room.
+- **Every mutation leaves an audit event in the supervisor transcript.** The room rail
+  refreshes when that event arrives, so a room created in conversation appears without a
+  manual reload. The audit records the target room and member names, never credentials.
+- **No delete or remove capability was added.** The supervisor tool remains gated by
+  Atlas's live child session, and the reserved room still refuses panel writes; room and
+  member deletion remain operator-only.
+- Tests: supervisor create/add-member authorization, validation, audit and refusal paths;
+  249 tests pass.
+
+## 0.45.0 — 2026-12-04
+
+A third run mode: discovered local CLIs, bound without pretending they speak ACP.
+
+- **`本地 CLI` joins `原生子 agent` and `第三方 ACP`.** A CLI bot stores
+  `{ preset?, command, args?, cwd?, env? }` in its room record. The prompt is written to
+  stdin only, one process per turn; stdout becomes the reply after ANSI/control-sequence
+  removal. No shell, no prompt in argv, no environment-variable values persisted.
+- **Lifecycle is bounded and cancellable.** A 400,000-character prompt ceiling, a
+  200,000-character output ceiling, non-zero exit as a visible `CLI 退出` failure, and
+  process-group termination on cancel/timeout. A delivered CLI reply enters the
+  transcript/archive and the bot's compacted memory; memory is re-injected next turn
+  because a stateless CLI has no session to resume.
+- **Discovery now returns both protocols.** Five known one-shot CLI recipes
+  (Claude Code, Codex, Gemini, Qwen, Goose) are listed beside the existing ACP recipes;
+  other stdin/stdout CLIs remain available through manual binding. Each row has
+  `protocol: 'acp'|'cli'`; ACP rows
+  handshake before save, CLI rows save directly. Scan remains stat-only.
+- **UI and storage are protocol-aware.** The member sheet has three run modes, CLI rows
+  bind with one click, advanced fields are shared without cross-writing the inactive
+  binding, and member cards/target pickers show an `CLI` badge and `CLI · <preset>`.
+  Templates and `member-add` still cannot choose an executable.
+- Tests: 10 new CLI tests plus host send/route coverage; 247 tests pass.
+
+## 0.44.0 — 2026-12-04
+
+One global model route with explicit per-bot overrides that survive reloads.
+
+- **Settings now own a global default model.** The existing 房间设置 sheet gains a
+  全局模型 section. Its provider/model pair is stored in the server-side prefs file, so a
+  browser refresh, another hostname, or a service restart reads the same value.
+- **Resolution order is explicit and testable**: a bot's own provider/model wins; an
+  otherwise unset bot uses the global default; if no global route is set it falls back to
+  the room root's live route. Changing the global route resets only inherited native
+  children, so the next turn actually uses the new model; explicitly pinned bots are
+  untouched. The routing model used to choose a speaker is unchanged.
+- **New rooms and new members inherit the global route.** Creation pickers show the
+  effective global model instead of a blank default, while keeping the stored member
+  value empty so it continues to follow the global default until the operator pins one.
+- **Main Bot and 总 Bot can each override the model.** Per-bot provider/model already
+  persisted in the room store; a change rebuilds only that bot's child session. 总 Bot is
+  now allowed to edit model/context/output/reasoning through the same route, while its
+  persona, identity, ACP mode and room policy remain host-owned and immutable.
+- **Refresh no longer shows stale member defaults.** The member sheet re-syncs on room
+  name, persisted provider/model and identity changes; effective global model labels are
+  shown on member cards and in model fields.
+- Tests cover prefs validation/clear, global → per-bot precedence through the real send
+  route, supervisor model persistence/locked identity, client wiring and reload state.
+  237 tests pass.
+
 ## 0.43.0 — 2026-12-03
 
 The supervisor now owns a durable work-order lifecycle, not just a status brief.

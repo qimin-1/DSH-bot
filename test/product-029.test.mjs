@@ -47,18 +47,20 @@ test('all prompt scaffolding around the persona is English', () => {
   assert.match(prompt, /\[ROOM INSTRUCTIONS/)
 })
 
-test('ACP discovery is one-click: handshake then save, no command typing', () => {
+test('ACP and CLI discovery are one-click: handshake for ACP, direct save for CLI', () => {
   const start = CLIENT.indexOf('const bindDiscovered')
   assert.ok(start > 0, 'bindDiscovered exists')
   const section = CLIENT.slice(start, start + 5000)
   assert.match(section, /API \+ '\/acp\/test'/)
   assert.match(section, /await onSave\(/)
-  assert.match(section, /agent: 'acp'/)
+  assert.match(section, /agent: cli \? 'cli' : 'acp'/)
   assert.match(section, /setPermission\('reject'\)/)
   assert.match(section, /shellWrapper/)
   assert.doesNotMatch(CLIENT, /pickDiscovered/)
-  assert.match(CLIENT, /点击后先握手，成功才保存/)
+  assert.match(CLIENT, /个已知启动配方/)
   assert.match(CLIENT, /高级：手动绑定/)
+  assert.match(CLIENT, /本地 CLI/)
+  assert.match(CLIENT, /绑定 CLI/)
   assert.doesNotMatch(CLIENT, /aria-label': 'ACP 预设'/)
   assert.match(CLIENT, /data-binding/)
   assert.match(CLIENT, /tk-agentBindState/)

@@ -23,7 +23,7 @@ test('0.35.1 default compact chat removes deck, member strip and hidden-rail con
 })
 
 test('0.35.1 team page reuses the full deck and diagnostic rail', () => {
-  assert.match(client, /\(contextOpen \|\| tab === 'overview'\) \? h\('aside'/)
+  assert.match(client, /room && room\.standalone !== true && \(contextOpen \|\| tab === 'overview'\)\) \? h\('aside'/)
   assert.match(client, /\.tk-root\[data-view="overview"\] \.tk-feedMain\{display:none\}/)
   assert.match(client, /\.tk-root\[data-view="overview"\] \.tk-context\{display:flex/)
   assert.match(client, /\.tk-root\[data-view="overview"\] \.tk-members\{display:flex/)

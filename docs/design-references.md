@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-12-03 (plugin 0.43.0).
+Last reviewed: 2026-12-04 (plugin 0.48.0).
 
 ## Sources
 
@@ -99,6 +99,93 @@ verbatim.
 | MDN — `forced-colors` | Forced colors replaces author colors; shadows disappear, so borders/outlines and system colors are the reliable state indicators. | A targeted `@media (forced-colors: active)` layer restores card/member/dialog borders, selected states and focus rings. |
 | WCAG 2.2 SC 2.4.11 — Focus Not Obscured | Sticky headers/footers and non-modal overlays can obscure focus; modal dialogs should take and contain focus. | Topmost `[role="dialog"]` traps Tab and receives initial focus; `:focus-visible` uses a 2px token outline. |
 | MDN — AbortController | A signal can cancel fetch and body consumption. | Not used for “stop run”: the send route is detached and the turn belongs to the host, so aborting the panel request would not cancel the bot. The UI does not claim to stop it. |
+
+### 0.48 supervisor-created standalone bots
+
+The operator asked whether the global supervisor itself could create the standalone Bot
+introduced in 0.47, not only the operator panel.
+
+| Decision | Why | Boundary |
+| --- | --- | --- |
+| Add `bot-create` instead of reusing `room-create` | A room with one member still has room semantics: title, tasks, settings and a Chief injection path. The two shapes must stay distinct. | `bot-create` constructs a `standalone:true` record; `room-create` remains the room path. |
+| Reuse the same template validator | The supervisor must not get a weaker creation path than the panel. | Name grammar, one-bot rule, persona requirement, model/budget validation and credential rejection all still apply. |
+| Accept label/persona or a catalog role | Atlas should be able to create either a custom private assistant or a known specialist without inventing a 2,000-character persona. | A custom label still needs a persona; a catalog role supplies its own. |
+| Audit like the other mutations | Creation from conversation must be visible where it happened. | `supervisor-bot-create` lands in the supervisor transcript; the rail refreshes on it. |
+| Expose the result in `rooms` | Otherwise Atlas creates a Bot and immediately loses sight of it because standalone records are excluded from room lists. | A separate `standaloneBots` array, not a fake room row. |
+| No delete | The chosen 0.46 policy applies equally. | Deletion stays operator-only. |
+
+### 0.47 standalone bots
+
+The operator asked for a single bot without a room. The existing 单 Bot creation mode
+still produced a room with the fixed Chief plus the selected bot, so it did not answer
+that request.
+
+| Decision | Why | Boundary |
+| --- | --- | --- |
+| Reuse the room record with `standalone: true` | Session binding, queueing, model resolution, compacted memory, events and cancellation are already correct; a second runtime would duplicate them. | The panel, `/rooms` and supervisor room lists exclude it; `listStandalone()` and `/api/teamkit/standalone` are the only surfaces. |
+| Exactly one bot, no Chief injection | A private bot is not a team; injecting a coordinator would make the chat two bots and contradict the request. | `validateRoom` rejects zero or multiple bots and the `chief` slug; store member mutations reject the record. |
+| No team protocol in the prompt | Telling a private bot it is “one member of a team” would invite nonexistent handoffs. | The prompt keeps persona, discipline, compacted memory and the message; teamkit calls return an explicit refusal. |
+| Separate rail section, not a hidden room row | The operator asked for “no room”; showing it among rooms would not satisfy that. | The room count stays room-only; members includes standalone bots. |
+| Explicit create/edit/delete sheet | Creation by name collision or silent room conversion would be surprising. | Reuses the operator remove route; the member sheet exposes persona/model/run settings and a delete action. |
+
+### 0.46 supervisor-created rooms
+
+The operator asked why the global supervisor could dispatch work but not create a room
+or a bot. The chosen scope was direct creation with an audit trail, not a silent
+expansion of the supervisor's authority.
+
+| Decision | Why | Boundary |
+| --- | --- | --- |
+| Reuse `parseTemplate` | Room creation must not bypass the import contract just because the caller is trusted. | Same name grammar, persona requirement, member ceiling and credential/address rejection. |
+| Create only, never overwrite | A name collision could silently replace an existing room's roster or instructions. | Existing names and `supervisor` are refused; there is no upsert path. |
+| Two explicit actions | `room-create` and `member-add` are visible in the schema and the activity label, so the operator can see what was invoked. | No generic “manage rooms” action and no raw store write. |
+| Audit in the supervisor transcript | The mutation should be visible where the conversation happened, without a second activity surface. | One event per mutation with target room/member names, no credentials. |
+| No delete or remove | Creation is reversible by the operator; deletion is destructive and has a wider blast radius. | The action enum has no delete/remove; the reserved room still refuses panel writes. |
+| Bounded growth | With no supervisor deletion, an unbounded create loop would be a resource leak. | Ten members per call, 100 rooms per store, 200 members per room. |
+
+### 0.45 generic CLI execution
+
+The operator asked for CLI discovery and binding in addition to ACP. ACP remains the
+preferred external contract because it carries sessions, streaming updates and
+permission requests. Many agent CLIs have no ACP entry point, so the plugin adds a
+second external mode rather than pretending those commands speak ACP.
+
+| Decision | Why | Boundary |
+| --- | --- | --- |
+| Prompt only on stdin | A 20k user message in argv is visible in the process list and hits platform command-line limits; stdin also avoids shell interpolation. | The CLI must treat non-TTY stdin as its prompt, not as attached context only. |
+| One process per turn | Interactive TUIs have no stable transcript protocol; keeping a PTY would make terminal rendering the source of truth. | No CLI session reuse; compacted memory is re-injected every turn. |
+| stdout is the answer | This is the only cross-CLI contract that can be stated without vendor-specific parsers. | ANSI/control sequences are stripped and output is capped. |
+| Non-zero exit is failure | A printed diagnostic must not become a delivered answer. | stderr is reduced to one redacted line. |
+| Separate `cli` binding | ACP and CLI have different lifecycle, permission and test semantics. Reusing the `acp` record would make “test” mean two different things. | `agent` is `native|acp|cli`; only the authenticated bot route writes it. |
+| No probe turn for CLI | Testing would spend provider credits and mutate the agent's own state. | ACP still handshakes without a model turn; CLI compatibility is proved by the first real message. |
+| Scan profiles are recipes, not protocol claims | Stat-only discovery can prove a binary exists, not that its version accepts `-p`/`exec -`. | Rows are editable under 高级：手动绑定; wrapper scripts remain unbindable. |
+
+The scan deliberately does not execute `--version` or `--help`: a panel GET must stay
+side-effect free and bounded. The trade-off is that a known recipe can be stale after a
+CLI upgrade, which surfaces as a redacted `CLI 退出` on the first turn rather than a false
+success at bind time.
+
+### 0.44 model configuration precedence
+
+The operator's requirement is one installation-level default with explicit local
+overrides. This follows the single-source/read-write audit in chapter C19 rather than
+adding a browser-local selector.
+
+| Concern | Source of truth | Read sites | Activation boundary |
+| --- | --- | --- | --- |
+| Global default model | `prefs.json` (`defaultProvider`, `defaultModel`) | settings form, new-room pickers, member labels, `resolveRun` | next model turn; inherited native children are reset, pinned bots untouched; no restart required |
+| Per-bot override | `rooms.json` on each member | member sheet, member badge, `resolveRun` | next turn; a model change rebuilds only that child |
+| Room fallback | live room-root route | `resolveRun` only when neither global nor bot route exists | next turn |
+
+Precedence is deliberately `explicit bot → global → room`. Partial routes are rejected
+at the HTTP boundary, so a provider without a model cannot silently select something
+unexpected. Empty global fields explicitly clear the default. The speaker-routing model
+is separate and unchanged.
+
+The UI does not copy the global value into every member; blank members continue to
+follow the global setting until pinned. This avoids a mass rewrite and preserves the
+operator's explicit overrides. The member sheet re-syncs on room/persisted route changes,
+which fixes stale local state when two rooms both contain a coordinator named `chief`.
 
 ### 0.43 durable work, background handoffs and memory provenance
 

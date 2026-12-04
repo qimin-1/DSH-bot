@@ -56,6 +56,12 @@ test('the coordinator persona coordinates and never does specialist work', () =>
   assert.match(SUPER_BOT.persona, /supervisor work/)
   assert.match(SUPER_BOT.persona, /delivered to the operator/)
   assert.match(SUPER_BOT.persona, /supersedes=<old note id>/)
+  assert.match(SUPER_BOT.persona, /supervisor room-create/)
+  assert.match(SUPER_BOT.persona, /supervisor bot-create/)
+  assert.match(SUPER_BOT.persona, /standalone one-to-one Bot/)
+  assert.match(SUPER_BOT.persona, /supervisor member-add/)
+  assert.match(SUPER_BOT.persona, /recorded as an audit event/)
+  assert.match(SUPER_BOT.persona, /Never delete a room or a member/)
 })
 
 test('the supervisor is one hidden room that no import, list or delete can touch', () => {
@@ -166,8 +172,15 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
   // The supervisor tool exposes no destructive or arbitrary-execution action.
   const tool = index.slice(index.indexOf("name: 'supervisor'"))
   const enumLine = (tool.match(/action: \{ type: 'string', enum: \[([^\]]+)\]/) || [])[1] || ''
-  assert.match(enumLine, /'brief', 'work', 'rooms', 'transcript', 'tasks', 'message', 'append', 'verify', 'deliver', 'remember', 'recall', 'forget'/)
+  assert.match(enumLine, /'brief', 'work', 'rooms', 'transcript', 'tasks', 'message', 'append', 'verify', 'deliver', 'room-create', 'bot-create', 'member-add', 'remember', 'recall', 'forget'/)
   assert.doesNotMatch(enumLine, /delete|remove|shell|exec|http/)
+  assert.match(index, /function createRoomFromSupervisor\(a\)/)
+  assert.match(index, /function createBotFromSupervisor\(a\)/)
+  assert.match(index, /function addMembersFromSupervisor\(a\)/)
+  assert.match(index, /parseTemplate\(JSON\.stringify\(\{/)
+  assert.match(index, /'supervisor-room-create'/)
+  assert.match(index, /'supervisor-bot-create'/)
+  assert.match(index, /'supervisor-member-add'/)
   // The supervisor's rolling memory and notes use a separate directory.
   assert.match(index, /path\.join\(store\.dir, 'superbot', 'memory'\)/)
   assert.match(index, /path\.join\(store\.dir, 'superbot', 'notes\.json'\)/)
@@ -189,6 +202,12 @@ test('panel wiring: supervisor as a room row, isolated notes view and real token
   assert.match(client, /'工作单'/)
   assert.match(client, /workOrders\.open/)
   assert.match(client, /supervisor-delivery/)
+  assert.match(client, /supervisor-room-create/)
+  assert.match(client, /supervisor-bot-create/)
+  assert.match(client, /supervisor-member-add/)
+  assert.match(client, /总 Bot 建房间/)
+  assert.match(client, /总 Bot 建独立 Bot/)
+  assert.match(client, /总 Bot 加成员/)
   // No banner or caption explains the reserved room to the user; the surface
   // shows state only.
   assert.doesNotMatch(client, /tk-superRoomBar/)

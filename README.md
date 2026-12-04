@@ -6,11 +6,68 @@
 
 Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
 Every bot is an **in-process DSH subagent** (subagent provider `spawn`) by default. Any
-bot can instead be paired with an **external ACP agent** discovered on the same
-machine (Hermes Agent, a ZCode ACP bridge, Deep Agents, or any command that speaks ACP
-over stdio); no third-party CLI is required for the native default, and binding is
-opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
+bot can instead be paired with an **external ACP agent** (Hermes Agent, a ZCode ACP
+bridge, Deep Agents, or any command that speaks ACP over stdio) or with a **local CLI**
+that has no ACP endpoint; no third-party CLI is required for the native default, and
+binding is opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
 depth (defaults: 1,000,000 / 110,000 / medium).
+
+**Supervisor-created standalone Bots (0.48.0).** 总 Bot can create a standalone Bot
+with `supervisor bot-create`, using a label and persona or a known catalog role, with an
+optional model/budget. The result is the same 独立 Bot record as the panel path: exactly
+one bot, no Chief, no room controls, its own session and compacted memory. The action
+uses the template validator, refuses the `chief` slug, existing names and the 100-bot
+ceiling, and writes a `supervisor-bot-create` audit event; `supervisor rooms` also returns
+`standaloneBots` so Atlas can see what it created. There is still no supervisor delete
+action.
+
+**Standalone Bots (0.47.0).** The left rail now has an 独立 Bot section. Its `+`
+creates one bot without a room: pick a role or write a persona, give it a display name,
+and it opens as a one-to-one chat. No Chief is injected, and the chat hides task/team
+tabs, room settings, the room overview, global send and the target picker. The record is
+stored as `standalone` in the existing store so sessions, models, compacted memory, the
+event feed and cancellation reuse the same machinery; `/api/teamkit/standalone` is the
+operator surface and the room list never shows it. A standalone bot cannot use the
+teamkit tool, add members or become a room lead. It can be edited from its member sheet
+and deleted with `删除独立 Bot`; a room and a standalone bot can never be converted into
+each other by name collision.
+
+**Supervisor-created rooms (0.46.0).** 总 Bot can now create a normal room and add
+members from the conversation instead of only reading and dispatching. `room-create`
+takes a room name plus optional title/goal/instructions and up to ten members; with no
+explicit members the room starts with the fixed Chief. `member-add` adds up to ten
+catalog or custom members to an existing normal room. Both actions reuse the template
+validator (name grammar, member/persona/model limits, no credentials), refuse the
+reserved room and existing names, and write an audit event into the supervisor
+transcript. The room rail picks that event up without a manual reload. There is no
+supervisor delete or remove action: those remain operator-only, and the supervisor tool
+is still authorized only against Atlas's live child session.
+
+**Local CLI bots (0.45.0).** A bot's run mode now has three values: `原生子 agent`,
+`第三方 ACP` and `本地 CLI`. The CLI binding stores a preset, an `argv` command,
+arguments, an optional absolute working directory and environment-variable **names**;
+the turn prompt is written to stdin only, never interpolated into the command line.
+Each turn is a fresh process: stdout becomes the reply after ANSI/control-sequence
+removal, with a 200,000-character cap, a 400,000-character prompt cap, and process-group
+termination on cancel/timeout. The bot's compacted memory is re-injected every turn, so a
+stateless CLI still keeps continuity. `扫描本机候选` now lists five known CLI one-shot
+recipes (Claude Code, Codex, Gemini, Qwen, Goose) alongside the ACP recipes; ACP rows
+still handshake before saving, while CLI rows save directly and are exercised by the
+first real message. Any other executable whose one-shot contract reads stdin and writes
+the answer to stdout can be bound through `高级：手动绑定`. Native remains the default,
+no template or `member-add` call can choose an executable, and wrapper scripts are shown
+but not bindable.
+
+**One global model with per-bot overrides (0.44.0).** 房间设置 now includes a
+全局模型 pair stored in the server-side preferences file. Every bot without its own
+provider/model resolves model selection as: explicit bot route → global default → room
+root route. New rooms and members therefore start on the global model while continuing
+to follow it until individually pinned. Changing the global route resets only inherited
+native children, so the next turn uses the new model; pinned bots are untouched. A pinned
+model survives refresh, re-entry and service restart because it lives in `rooms.json`;
+changing it rebuilds only that bot's child. 总 Bot can now set its own model and run budget through the same member sheet,
+but its identity, persona, ACP mode and room policy remain immutable. The model picker
+shows the effective global route instead of a blank/default-looking value after reload.
 
 **Durable supervisor work orders (0.43.0).** Atlas's messages to room chiefs now create
 persistent work orders with an objective, expected artifact and acceptance evidence.
@@ -290,7 +347,7 @@ is a thin kit on top:
   architect/tech-lead trade-offs, mobile/platform checks). It is not the whole skill:
   the personal prediction framework, chat-archive duty and script/tool/product tier
   gates stay out. Unknown custom bots receive the neutral `general` block. Implemented
-  in `lib/discipline.js`; `botPrompt` injects it every turn for native and ACP bots.
+  in `lib/discipline.js`; `botPrompt` injects it every turn for native, ACP and CLI bots.
 - **Per-bot external ACP** — a bot's avatar sheet can switch its run mode from
   `原生子 agent` to `第三方 ACP`. The binding stores a preset, `argv` command, argument
   list, optional absolute working directory, environment-variable **names**, and the
@@ -301,19 +358,29 @@ is a thin kit on top:
   the old process; an idle session is evicted after 30 minutes and at most 8 are kept.
   ACP output streams into the same live work strip (tool calls and permission decisions
   become steps), replies enter the transcript/archive, and a spawn/exit/protocol failure
-  becomes a visible `send-failed` with a redacted one-line diagnostic. Templates and the
-  `member-add` tool can never carry an ACP command: imported content is untrusted, so
-  only the authenticated bot sheet/API may choose an executable. The sheet's
-  `扫描本机候选` walks `PATH` plus common user/version-manager/global bin directories
-  (bounded, non-recursive, plus the optional `agentDirs` config) and lists only the
-  known ACP launch recipes that really exist as files for the DSH service user. It
-  is stat-only: no `--version` probe, no generic `*acp*` filename matching, and no
-  claim of ACP support until the explicit handshake succeeds. Each row is labelled
-  本机候选 and becomes ACP 已验证 only after the click-to-bind handshake succeeds;
-  wrapper scripts are shown but not bindable. The old static preset picker is gone;
-  the command/args/env form remains under 高级：手动绑定 for diagnosis and commands
-  the scan cannot find. `agentDirs` adds deployment-specific non-recursive
-  directories without widening the default scan.
+  becomes a visible `send-failed` with a redacted one-line diagnostic.
+- **Per-bot local CLI** — the same sheet's third mode, `本地 CLI`, binds a CLI that has
+  no ACP endpoint. It stores `{ preset?, command, args?, cwd?, env? }`, launches the
+  command directly with an argv array, writes the prompt to stdin, and reads the final
+  answer from stdout. Every turn is a fresh process, so there is no session to reset;
+  memory is compacted and re-injected each turn. Output is ANSI-stripped and bounded at
+  200,000 chars; non-zero exit is a visible failure even if the CLI printed text.
+  Cancellation/timeout closes the process group. Credentials are inherited by variable
+  name only. `扫描本机候选` includes five known one-shot CLI recipes; a CLI row binds
+  directly (no billed probe turn), while an ACP row still requires a successful
+  handshake before it is saved.
+- **Discovery** — templates and the `member-add` tool can never carry an executable:
+  imported content is untrusted, so only the authenticated bot sheet/API may choose one.
+  The sheet's `扫描本机候选` walks `PATH` plus common user/version-manager/global bin
+  directories (bounded, non-recursive, plus the optional `agentDirs` config) and lists
+  only known launch recipes that really exist as files for the DSH service user. It is
+  stat-only: no `--version` probe, no generic `*acp*` filename matching, and no claim
+  that a CLI will answer until its first real turn. ACP rows become `ACP 已验证` only
+  after the click-to-bind handshake; CLI rows are `CLI 已绑定` immediately. Wrapper
+  scripts (`.cmd`/`.bat`/`.ps1`) are shown but not bindable. The command/args/env form
+  remains under `高级：手动绑定` for diagnosis and commands the scan cannot find.
+  `agentDirs` adds deployment-specific non-recursive directories without widening the
+  default scan.
 - **DSH-wide shared context bank** — one bank for **every DSH agent**, not only team
   bots: normal conversations, the Super Agent and Bot rooms all read the same
   `$DSH_HOME/context-bank/library.json` (a legacy `teamkit/library.json` is copied once
@@ -382,17 +449,19 @@ A page in the main column plus a row in the sidebar's More menu:
     claim+complete and reopen over compare-and-set revisions.
 - **Member cards** — clicking the avatar opens that bot's settings (label, persona,
   context window, max output, reasoning depth, run mode, provider/model for native,
-  ACP command/env names/permission for external, a “reset conversation” action when a
-  child or ACP session exists); clicking the body picks it as the send target. The
-  native section shows the three run fields with the 1,000,000 / 110,000 / 中 defaults,
-  validates their ranges, and notes when the requested effort is not offered by the
-  selected model. In ACP mode a `扫描本机候选` row lists what was actually found on
-  the host, with a warning for shell-wrapper `.cmd` files; clicking a result performs
-  the handshake and binds it without a second Save. The card shows
-  `跟随房间模型`, `provider / model`, or `ACP · <preset>` plus an `ACP` badge; the lead
-  carries a `主 Bot` badge (suppressed when the label itself is “主 Bot”, so it never
-  reads “主 Bot 主 Bot”). The sheet's `测试连接` starts and immediately closes an ACP
-  session so a mistyped command fails before a real turn.
+  ACP command/env names/permission for external, CLI command/args/env names, a “reset
+  conversation” action when a child or ACP session exists); clicking the body picks it
+  as the send target. The native section shows the three run fields with the
+  1,000,000 / 110,000 / 中 defaults, validates their ranges, and notes when the
+  requested effort is not offered by the selected model. In ACP/CLI mode a
+  `扫描本机候选` row lists what was actually found on the host, with a warning for
+  shell-wrapper `.cmd` files; an ACP result performs the handshake and binds without a
+  second Save, a CLI result saves directly. The card shows `跟随房间模型`,
+  `provider / model`, `ACP · <preset>` or `CLI · <preset>` plus the matching badge; the
+  lead carries a `主 Bot` badge (suppressed when the label itself is “主 Bot”, so it
+  never reads “主 Bot 主 Bot”). The sheet's `测试连接` starts and immediately closes an
+  ACP session so a mistyped command fails before a real turn; CLI has no probe because
+  a probe would be a billed model turn.
 - **Add member** — the header's add button opens the catalog drawer with search,
   category chips and multi-select over the 135-bot roster, excluding members already
   in the room; added members can pin a model by opening their avatar. The room lead
@@ -574,17 +643,22 @@ read and grow the same 基础信息 / 用户信息库 without creating a Bot roo
 (`atlas`). It lives in one reserved room, shown to the operator as the first, highlighted
 room row named 总 Bot and rendered by the ordinary room surface (transcript, composer,
 task board, exports); its overview column carries the cross-room totals, per-room
-in-progress counts and its isolated notes. Room/member/collaboration edits and deletion
-are not offered because the reserved-room guard refuses them. The tool itself can build
+in-progress counts and its isolated notes. Edits and deletion of the reserved room
+itself are not offered because the reserved-room guard refuses them. The tool can build
 a fresh cross-room `brief`, inspect durable `work` orders, `message` a chief with an
 objective/artifact/evidence contract, `append` to the same order, `verify` concrete
-evidence, `deliver` the result into the transcript, and manage isolated long-term notes
-under `~/.dsh/teamkit/superbot/` via `remember` / `recall` / `forget`. Notes may carry a
-source and `supersedes` link; `recall` can include that history explicitly. A task-read
-failure is explicitly unknown rather than an empty board. The action set has no delete,
-shell, credential or arbitrary-HTTP capability, and every call is authorized against
-atlas's live child session. The supervisor's own completion gate never treats dispatch
-as completion or a chief's report as independent verification.
+evidence, `deliver` the result into the transcript, `room-create` a normal room,
+`bot-create` a standalone one-to-one Bot, `member-add` to a normal room, and manage
+isolated long-term notes under `~/.dsh/teamkit/superbot/` via `remember` / `recall` /
+`forget`. All three mutations use the template validator and are audited in the
+supervisor transcript; none can target the reserved room. `rooms` also returns
+`standaloneBots` so Atlas can see the private Bots it created. Notes may carry a source
+and `supersedes` link; `recall` can include
+that history explicitly. A task-read failure is explicitly unknown rather than an empty
+board. The action set has no delete, remove, shell, credential or arbitrary-HTTP
+capability, and every call is authorized against atlas's live child session. The
+supervisor's own completion gate never treats dispatch as completion or a chief's report
+as independent verification.
 
 `/api/teamkit/rooms` keeps its historical contract (user rooms only). The panel passes
 `?includeSuper=1` to append the reserved row; a composer target of 全局 sends
@@ -645,16 +719,18 @@ and its stored child id is cleared, so the next send starts fresh instead of res
 a dead session.
 
 `/bot` accepts `{ room, bot, label?, persona?, provider?, model?, contextWindow?,
-maxOutputTokens?, reasoningEffort?, agent?, acp?, reset? }`; a persona
+maxOutputTokens?, reasoningEffort?, agent?, acp?, cli?, reset? }`; a persona
 or route change, an output/effort change, a run-mode/binding change, or `reset: true`
 clears that bot's child, closes its ACP process, and returns `{ ok, room, bot, reset }`.
 A budget-only change keeps the child. A provider without a
-model is rejected. `agent` is `native` or `acp`; `acp` is
-`{ preset?, command, args?, cwd?, env?, permission? }`, where `env` is an array of
-variable **names** (values are read from the host environment, never stored),
-`cwd` must be absolute, and `permission` defaults to `reject`. `/api/teamkit/agents`
+model is rejected. `agent` is `native`, `acp` or `cli`; `acp` is
+`{ preset?, command, args?, cwd?, env?, permission? }` and `cli` is
+`{ preset?, command, args?, cwd?, env? }`, where `env` is an array of variable **names**
+(values are read from the host environment, never stored), `cwd` must be absolute, and
+ACP `permission` defaults to `reject`. `/api/teamkit/agents`
 returns the built-in presets, the live session count, and a cached/passive `discovered`
-list of executables already found on the host; `POST /api/teamkit/agents/scan`
+list of executables already found on the host; each row carries `protocol: 'acp'|'cli'`.
+`POST /api/teamkit/agents/scan`
 re-walks `PATH` and the common install directories and probes `--version` only for known
 adapter names. `/api/teamkit/model?provider=&model=` reads
 `llm.resolveModelInfo` and returns `contextWindow`, `maxOutputTokens`,
@@ -695,6 +771,10 @@ text — an unavailable catalog never blocks a hand-typed model id.
 | ACP live sessions | 8, idle 30 min | Bounds orphaned agent processes and memory |
 | ACP output | 200,000 chars | Streaming guard before the transcript's 20,000-char reply cut |
 | ACP handshake test | 3–30 s (15 s default) | Long enough for a cold CLI start, short enough for a panel click |
+| CLI command / argument | 500 / 1,000 chars, ≤32 args | Same argv-only shape as ACP; no shell and no prompt in argv |
+| CLI inherited env names | 16 | Values stay in the host env; only names are persisted |
+| CLI prompt / output | 400,000 / 200,000 chars | Leaves room for persona, facts and memory; caps a runaway CLI |
+| CLI process | One per turn | Cancellation/timeout kills its process group; the next turn starts clean |
 
 ## Parameter provenance
 
@@ -766,7 +846,7 @@ plugin input guard, not a peer-derived product limit.
   query, never the whole archive.
 - Basic-info selection is stored per room; deleting a library entry leaves an id that
   simply resolves to nothing, so a stale selection never breaks a turn.
-- `sendTimeoutMs` (default 1 hour, allowed 1 minute–4 hours) bounds each native/ACP
+- `sendTimeoutMs` (default 1 hour, allowed 1 minute–4 hours) bounds each native/ACP/CLI
   turn end to end. The same effective value is returned by `/status` and drives the
   panel's pending/progress display. On timeout the native child is not discarded:
   the original task, error, timestamps and child id become a durable paused
@@ -775,6 +855,11 @@ plugin input guard, not a peer-derived product limit.
   clears the checkpoint. Startup never auto-replays a paused side-effecting task.
   ACP cancellation still closes its process, so ACP resume means a new process with
   the original task/artifacts, not a promise of agent-specific transcript loading.
+- **CLI mode is one process per turn and has no protocol-level resume.** The bot's
+  compacted memory is re-injected, but the CLI's own interactive history is not reused.
+  A CLI that only reads a prompt from argv (not stdin), or that opens a TUI, will fail
+  visibly; edit its args in `高级：手动绑定` or keep using its ACP entry when it has one.
+  ACP `测试连接` has no CLI equivalent because it would spend provider credits.
 - **ACP needs a real agent on the same machine and a working login for the host's
   service user.** Hermes Agent (`hermes acp`) and the other presets are commands, not
   bundled runtimes. If DSH runs as a service user that differs from the one holding
@@ -782,6 +867,10 @@ plugin input guard, not a peer-derived product limit.
   usable quota (or the binding must name the env variables that do); another user's
   protected home is not readable. The preset only supplies the argv; `测试连接` and
   `send-failed` show the actual handshake/exit diagnostic.
+- A CLI binding is **also process-local**, but in the opposite direction: the process
+  exits after every turn, so cancellation simply kills it and the next turn starts from
+  the re-injected prompt. The scan only proves the executable exists; the first real
+  message is the compatibility test.
 - An ACP process/session is **process-local**: it is reused across turns and closed on
   binding change, reset, room removal, idle eviction or plugin unload, but a DSH
   restart starts a fresh ACP session. Resume/load is agent-specific and is not assumed.

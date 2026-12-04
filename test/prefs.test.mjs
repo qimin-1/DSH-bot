@@ -11,8 +11,12 @@ test('normalizePrefs keeps only known keys with valid values', () => {
   const out = normalizePrefs({
     reduceMotion: true, notifyOn: 'yes', density: 'compact', timeMode: 'abs',
     favRooms: ['ops', '', 42, 'research'], injected: { admin: true },
+    defaultProvider: '  x  ', defaultModel: ' global/model ',
   })
-  assert.deepEqual(out, { reduceMotion: true, density: 'compact', timeMode: 'abs', favRooms: ['ops', 'research'] })
+  assert.deepEqual(out, {
+    reduceMotion: true, density: 'compact', timeMode: 'abs', favRooms: ['ops', 'research'],
+    defaultProvider: 'x', defaultModel: 'global/model',
+  })
   assert.deepEqual(normalizePrefs(null), {})
   assert.deepEqual(normalizePrefs([]), {})
   assert.deepEqual(normalizePrefs({ density: 'huge' }), {})
@@ -28,6 +32,11 @@ test('prefs round-trip and merge without losing other keys', () => {
   assert.deepEqual(new PrefsStore(store.file).read(), { reduceMotion: true, timeMode: 'abs' })
   store.write({ reduceMotion: false })
   assert.deepEqual(store.read(), { reduceMotion: false, timeMode: 'abs' })
+  store.write({ defaultProvider: 'x', defaultModel: 'global/model' })
+  assert.equal(new PrefsStore(store.file).read().defaultModel, 'global/model')
+  store.write({ defaultProvider: '', defaultModel: '' })
+  assert.equal(store.read().defaultProvider, '')
+  assert.equal(store.read().defaultModel, '')
 })
 
 test('a corrupt prefs file is set aside, not overwritten from an empty state', () => {
