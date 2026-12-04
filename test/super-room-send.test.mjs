@@ -12,6 +12,7 @@ function host(dataDir, onTurn, tasks = []) {
   const tools = new Map()
   const routes = new Map()
   const turns = []
+  const sends = []
   const listeners = new Map()
   const fire = (name, ...args) => {
     for (const fn of listeners.get(name) || []) fn(...args)
@@ -48,7 +49,12 @@ function host(dataDir, onTurn, tasks = []) {
               })(),
             }
           },
-          async sendMessage(_sender, childId) {
+          async sendMessage(_sender, childId, content) {
+            sends.push({
+              name: String(childId).replace(/^child-/, ''),
+              childId,
+              prompt: String(content && content[0] && content[0].text || ''),
+            })
             const value = onTurn ? await onTurn({ name: String(childId).replace(/^child-/, ''), childId }) : 'ok'
             const text = typeof value === 'string' ? value : JSON.stringify(value)
             setImmediate(() => {
@@ -73,7 +79,7 @@ function host(dataDir, onTurn, tasks = []) {
     hookSecret: '',
     sendTimeoutMs: 5000,
   })
-  return { tools, routes, turns }
+  return { tools, routes, turns, sends, fire }
 }
 
 async function call(route, body, method = 'POST') {
@@ -525,5 +531,183 @@ test('supervisor work orders flow through the real queue, append, verify and del
     assert.equal(events.filter((event) => event.kind === 'supervisor-delivery').length, 1)
     assert.ok(events.filter((event) => event.kind === 'supervisor-callback').length >= 2)
     assert.equal(events.filter((event) => event.kind === 'work-append').length, 1)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a chief can pause a work order with a question; an answer resumes it and cancel ignores the late reply', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-super-ask-'))
+  let hostRef
+  const asks = []
+  let chiefTurns = 0
+  hostRef = host(dir, async ({ name }) => {
+    if (name === 'chief') {
+      chiefTurns += 1
+      if (chiefTurns === 1) {
+        const answer = await hostRef.tools.get('teamkit').execute(
+          { action: 'ask', message: '验收阈值是多少？' },
+          { agent: { session: { id: 'child-chief' } } },
+        )
+        asks.push(answer)
+        return '等你回答后再继续'
+      }
+      return '按 250ms 完成，p99 也测了'
+    }
+    return 'ok'
+  })
+  const { tools, routes, turns, sends } = hostRef
+  try {
+    await call(routes.get('/api/teamkit/import'), {
+      template: JSON.stringify({ name: 'research', bots: [{ name: 'chief', persona: 'Coordinate.' }] }),
+    })
+    await call(routes.get('/api/teamkit/send'), { room: 'supervisor', bot: 'atlas', message: 'activate' })
+    const tool = tools.get('supervisor')
+    const exec = { agent: { session: { id: 'child-atlas' } } }
+    const created = await tool.execute({ action: 'message', room: 'research', message: '测检索延迟' }, exec)
+    assert.equal(created.ok, true, JSON.stringify(created))
+    const id = created.work.id
+    const until = async (fn, ms = 4000) => {
+      const start = Date.now()
+      while (Date.now() - start < ms) {
+        const value = await fn()
+        if (value) return value
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      throw new Error('timeout')
+    }
+    await until(() => asks.length === 1)
+    assert.equal(asks[0].ok, true, JSON.stringify(asks[0]))
+    assert.equal(asks[0].waiting, true)
+    const paused = await tool.execute({ action: 'work', id }, exec)
+    assert.equal(paused.work.status, 'waiting_input')
+    assert.equal(paused.work.question.text, '验收阈值是多少？')
+    assert.ok(sends.some((send) => send.name === 'atlas' && /工作单提问/.test(send.prompt)), 'the supervisor is woken with the question')
+    const again = await hostRef.tools.get('teamkit').execute(
+      { action: 'ask', message: '再问一次' },
+      { agent: { session: { id: 'child-chief' } } },
+    )
+    assert.equal(again.ok, false)
+    const answered = await tool.execute({ action: 'answer', id, message: '阈值 250ms，p99 也要' }, exec)
+    assert.equal(answered.ok, true, JSON.stringify(answered))
+    assert.equal(answered.work.status, 'running')
+    await until(async () => {
+      const current = await tool.execute({ action: 'work', id }, exec)
+      return current.work && current.work.status === 'reported'
+    })
+    assert.ok(sends.some((send) => send.name === 'chief' && /总 Bot 的回答/.test(send.prompt) && /250ms/.test(send.prompt)), JSON.stringify(sends.filter((send) => send.name === 'chief')))
+    const verified = await tool.execute({ action: 'verify', id, evidence: '看过 250ms 与 p99 的测量输出' }, exec)
+    assert.equal(verified.ok, true, JSON.stringify(verified))
+    const delivered = await tool.execute({ action: 'deliver', id, message: '延迟基线已按 250ms 验收' }, exec)
+    assert.equal(delivered.ok, true, JSON.stringify(delivered))
+    const second = await tool.execute({ action: 'message', room: 'research', message: '再测一次并发' }, exec)
+    const cancelled = await tool.execute({ action: 'cancel', id: second.work.id, message: '操作者取消' }, exec)
+    assert.equal(cancelled.ok, true, JSON.stringify(cancelled))
+    assert.equal(cancelled.work.status, 'cancelled')
+    const late = await tool.execute({ action: 'work', id: second.work.id }, exec)
+    assert.equal(late.work.status, 'cancelled')
+    const lateAppend = await tool.execute({ action: 'append', id: second.work.id, message: '追加' }, exec)
+    assert.equal(lateAppend.ok, false)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a supervisor note rides the next prompt once and never wakes the bot by itself', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-super-note-'))
+  const { tools, routes, turns, sends } = host(dir, () => 'noted')
+  try {
+    await call(routes.get('/api/teamkit/import'), {
+      template: JSON.stringify({ name: 'research', bots: [{ name: 'chief', persona: 'Coordinate.' }] }),
+    })
+    await call(routes.get('/api/teamkit/send'), { room: 'supervisor', bot: 'atlas', message: 'activate' })
+    const tool = tools.get('supervisor')
+    const exec = { agent: { session: { id: 'child-atlas' } } }
+    const before = turns.length + sends.length
+    const noted = await tool.execute({ action: 'note', room: 'research', bot: 'chief', message: '下次先看缓存命中率' }, exec)
+    assert.equal(noted.ok, true, JSON.stringify(noted))
+    assert.equal(noted.silent, true)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.equal(turns.length + sends.length, before, 'a note must not start a turn')
+    await call(routes.get('/api/teamkit/send'), { room: 'research', bot: 'chief', message: '继续' })
+    const start = Date.now()
+    let firstPrompt = ''
+    while (Date.now() - start < 4000) {
+      firstPrompt = [...turns, ...sends].filter((row) => row.name === 'chief').at(-1)?.prompt || ''
+      if (/SILENT NOTES/.test(firstPrompt)) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    assert.match(firstPrompt, /SILENT NOTES/)
+    assert.match(firstPrompt, /下次先看缓存命中率/)
+    await call(routes.get('/api/teamkit/send'), { room: 'research', bot: 'chief', message: '再来一次' })
+    const secondStart = Date.now()
+    let secondPrompt = ''
+    let seen = 0
+    while (Date.now() - secondStart < 4000) {
+      const rows = [...turns, ...sends].filter((row) => row.name === 'chief')
+      if (rows.length > seen) {
+        seen = rows.length
+        secondPrompt = rows.at(-1).prompt
+        if (secondPrompt && !/SILENT NOTES/.test(secondPrompt)) break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    assert.ok(secondPrompt, 'the second turn ran')
+    assert.doesNotMatch(secondPrompt, /SILENT NOTES/, 'a consumed note is not injected twice')
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('live reasoning/text deltas reach the work row and tool timing is exposed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-live-chunk-'))
+  let hostRef
+  hostRef = host(dir, async ({ name, childId }) => {
+    if (name === 'chief') {
+      hostRef.fire('session/event', { id: childId }, {
+        type: 'assistant/live-chunk',
+        data: { chunk: { type: 'reasoning-delta', text: '我先读取配置文件。' } },
+      })
+      hostRef.fire('session/event', { id: childId }, {
+        type: 'tool/call',
+        data: { name: 'read', arguments: { path: '/tmp/x' }, callId: 'c1' },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      hostRef.fire('session/event', { id: childId }, {
+        type: 'tool/result',
+        data: { message: { toolCallId: 'c1', content: [{ type: 'text', text: 'ok' }] } },
+      })
+      hostRef.fire('session/event', { id: childId }, {
+        type: 'assistant/live-chunk',
+        data: { chunk: { type: 'text-delta', text: '正在输出结果' } },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 180))
+    }
+    return '完成'
+  })
+  const { routes, fire } = hostRef
+  try {
+    await call(routes.get('/api/teamkit/import'), {
+      template: JSON.stringify({ name: 'research', bots: [{ name: 'chief', persona: 'Coordinate.' }] }),
+    })
+    const sending = call(routes.get('/api/teamkit/send'), { room: 'research', bot: 'chief', message: '读取配置' })
+    let mid = null
+    for (let i = 0; i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const snapshot = await get(routes.get('/api/teamkit/work'), '?room=research')
+      mid = (snapshot.body.work || []).find((row) => row.bot === 'chief') || null
+      if (mid && /正在输出结果/.test(mid.preview || '')) break
+    }
+    const sent = await sending
+    assert.equal(sent.body.ok, true, JSON.stringify(sent.body))
+    assert.ok(mid, 'the live row is visible while the turn runs')
+    assert.match(mid.thought, /我先读取配置文件/)
+    assert.match(mid.preview, /正在输出结果/)
+    assert.equal(mid.stage, 'reply')
+    assert.ok(mid.lastToolAt > 0)
+    assert.ok(mid.lastToolDoneAt > 0)
+    assert.equal(mid.steps.length, 1)
+    assert.equal(mid.thoughtRaw, undefined, 'stream buffers never cross the wire')
+    assert.equal(mid.textRaw, undefined)
+    const finalRow = await get(routes.get('/api/teamkit/work'), '?room=research')
+    const done = (finalRow.body.work || []).find((row) => row.bot === 'chief')
+    assert.ok(done, 'the finished row is kept for the panel')
+    assert.equal(typeof done.preview, 'string')
+    assert.equal(fire instanceof Function, true)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

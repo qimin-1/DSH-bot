@@ -12,6 +12,17 @@ that has no ACP endpoint; no third-party CLI is required for the native default,
 binding is opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
 depth (defaults: 1,000,000 / 110,000 / medium).
 
+**Blocking questions, silent notes and cancellation (0.49.0).** A chief handling a
+supervisor work order can call `teamkit ask` when it is blocked on a decision only the
+global supervisor can make. The order moves to `waiting_input`, the supervisor is woken
+with the one question, and `supervisor answer` resumes the **same** work id with a new
+chief turn; a reply never quietly closes an open question. `supervisor cancel` stops an
+open order, skips it if still queued and ignores a late reply. `supervisor note` leaves a
+one-way note in one Bot's next prompt (room Chief or standalone Bot) under
+`[SILENT NOTES — one-way context, do not reply]`: it starts no turn, and is consumed only
+after the prompt is accepted. Work summaries expose `awaitingAnswer` and the open
+question; the audit events appear in the supervisor transcript.
+
 **Supervisor-created standalone Bots (0.48.0).** 总 Bot can create a standalone Bot
 with `supervisor bot-create`, using a label and persona or a known catalog role, with an
 optional model/budget. The result is the same 独立 Bot record as the panel path: exactly

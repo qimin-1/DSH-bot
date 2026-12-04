@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-12-04 (plugin 0.48.0).
+Last reviewed: 2026-12-04 (plugin 0.49.0).
 
 ## Sources
 
@@ -99,6 +99,20 @@ verbatim.
 | MDN — `forced-colors` | Forced colors replaces author colors; shadows disappear, so borders/outlines and system colors are the reliable state indicators. | A targeted `@media (forced-colors: active)` layer restores card/member/dialog borders, selected states and focus rings. |
 | WCAG 2.2 SC 2.4.11 — Focus Not Obscured | Sticky headers/footers and non-modal overlays can obscure focus; modal dialogs should take and contain focus. | Topmost `[role="dialog"]` traps Tab and receives initial focus; `:focus-visible` uses a 2px token outline. |
 | MDN — AbortController | A signal can cancel fetch and body consumption. | Not used for “stop run”: the send route is detached and the turn belongs to the host, so aborting the panel request would not cancel the bot. The UI does not claim to stop it. |
+
+### 0.49 blocking questions, silent notes and cancellation
+
+Reference: [DS-Bot](https://github.com/Fei-Craft/DS-Bot) (Apache-2.0), a public
+DSH bot-team project. Three of its collaboration primitives were adapted to this
+plugin's smaller room/work-order model.
+
+| Decision | Why | Boundary |
+| --- | --- | --- |
+| A blocked work order becomes `waiting_input` instead of opening a new order | The question belongs to the work already in flight; a second id would split its history and let two writers claim the same deliverable. | The id never changes. `answer` resumes the same chief session, and a chief reply recorded while the question is open is context, not completion. |
+| `ask_back` is expressed as `teamkit ask` → `supervisor answer` | DS-Bot pauses the worker and asks its caller. Here the caller of a supervisor order is Atlas, and a room bot already has a live turn; the tool moves the durable order into a waiting state and wakes Atlas with one question. | Only a bot inside a supervisor-issued work order can ask. Ordinary chat, peer relays and standalone bots are refused rather than inventing a caller. |
+| Cancellation is a first-class terminal state | DS-Bot's `cancel_work` makes it possible to stop work without pretending it failed or deleting its record. | `cancelled` is closed: append/verify/deliver refuse it, queued turns are skipped, and a late reply emits `work-cancel` instead of reviving the order. |
+| Notes are context, not messages | DS-Bot's `note_bot` lets one Bot leave information without waking another. Waking a Bot to read one line spends a full turn and can start an unintended reply. | A note is scoped to one room + bot, injected once at the next prompt, and marked read only after that prompt is accepted. It never queues a turn. |
+| Deliberately not adopted | DS-Bot also has group goals, side chats, context stewards, IM bridges and per-bot permission presets. Those are product-scale features that need their own storage and UI; copying them into this plugin without those pieces would create dead controls. | 0.49 keeps the three primitives that fit the existing work-order ledger and room feed. |
 
 ### 0.48 supervisor-created standalone bots
 

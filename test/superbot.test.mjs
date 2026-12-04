@@ -172,7 +172,7 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
   // The supervisor tool exposes no destructive or arbitrary-execution action.
   const tool = index.slice(index.indexOf("name: 'supervisor'"))
   const enumLine = (tool.match(/action: \{ type: 'string', enum: \[([^\]]+)\]/) || [])[1] || ''
-  assert.match(enumLine, /'brief', 'work', 'rooms', 'transcript', 'tasks', 'message', 'append', 'verify', 'deliver', 'room-create', 'bot-create', 'member-add', 'remember', 'recall', 'forget'/)
+  assert.match(enumLine, /'brief', 'work', 'rooms', 'transcript', 'tasks', 'message', 'append', 'answer', 'cancel', 'note', 'verify', 'deliver', 'room-create', 'bot-create', 'member-add', 'remember', 'recall', 'forget'/)
   assert.doesNotMatch(enumLine, /delete|remove|shell|exec|http/)
   assert.match(index, /function createRoomFromSupervisor\(a\)/)
   assert.match(index, /function createBotFromSupervisor\(a\)/)

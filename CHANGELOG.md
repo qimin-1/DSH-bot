@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.49.1 — 2026-12-04
+
+Live work feedback fixes from the redesigned panel.
+
+- **The live row actually receives work data.** `Conversation` accepted a
+  `work` prop but never passed it, so `LivePresence` always rendered an empty
+  thought cloud and never a tool bench. It is now wired through; this one line
+  is why the old panel only showed the word 思考.
+- **Reasoning streams while the bot thinks.** `assistant/live-chunk`
+  `reasoning-delta` and `text-delta` now update the live work row, so the
+  thought cloud shows the model's actual reasoning instead of only the word
+  思考; the text preview streams as the answer is written. Raw accumulators stay
+  server-side; only bounded `thought` / `preview` fields cross the wire.
+- **The tool workbench stays visible.** `tool/call` records `lastToolAt`,
+  `tool/result` records `lastToolDoneAt`, and the panel keeps the 8-bit
+  workbench on screen for four seconds after a tool finishes, so a fast read or
+  shell call no longer disappears between two two-second polls.
+- **The supervisor's rail avatar matches its chat avatar.** The rail renders the
+  same deterministic face for 总 Bot instead of the shield glyph.
+- **The paper plane lands.** It now spirals toward the target instead of
+  orbiting one fixed point, is consumed on contact (the plane fades, an impact
+  ring plays), and the ring starts only at contact rather than on mount.
+- **Safer faces.** The animated SVG faces are built as React elements by a
+  bounded parser over constant rig markup; the client no longer uses
+  `dangerouslySetInnerHTML`.
+- **Tests.** 266/266, including a live-chunk host test that asserts streaming
+  thought/preview, tool timing and that raw buffers never serialize, plus a
+  client contract test that keeps the `work` prop wired to `Conversation`.
+
+## 0.49.0 — 2026-12-04
+
+Blocking questions, silent notes and cancellation for tracked work.
+
+- **A chief can pause a work order and ask.** `teamkit ask` turns the current
+  supervisor work order into `waiting_input`, wakes the supervisor with the one
+  blocking question, and ends that chief turn. `supervisor answer` records the
+  answer and queues a new chief turn on the **same** work id. Threads stay
+  serialized: a second question cannot open while the first is unanswered, and
+  a chief reply never silently closes an open question.
+- **Cancellation is durable.** `supervisor cancel` moves an open order to
+  `cancelled`, skips it if it is still queued, and ignores a late chief reply
+  instead of reviving it. Append, verify and deliver refuse a cancelled order.
+- **Silent one-way notes.** `supervisor note` stores a note for one room Bot (or
+  a standalone Bot). It is injected once into that Bot's next prompt as
+  `[SILENT NOTES — one-way context, do not reply]`, never starts a turn, and is
+  marked read only after the prompt is accepted. A failed send leaves it for the
+  next attempt.
+- **Visible in the feed.** `work-question`, `work-answer`, `work-cancel` and the
+  `supervisor-answer` / `supervisor-cancel` / `supervisor-note` audit events get
+  Chinese labels in the room feed; `supervisor work` and the overview expose
+  `awaitingAnswer` plus the open question.
+- **Tests.** 264/264, including a real host round trip: question → supervisor
+  wake → answer → resumed turn → verify → deliver, plus cancel and a note that
+  is injected exactly once.
+
 ## 0.48.0 — 2026-12-04
 
 The supervisor can create a standalone Bot by itself.

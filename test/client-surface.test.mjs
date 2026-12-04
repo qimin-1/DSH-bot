@@ -44,3 +44,11 @@ test('0.28 collaboration: member/room actions, prompt/memory inspection, links a
   assert.match(client, /#tk=/)
   assert.match(client, /Alt', '1…9'/)
 })
+
+test('the conversation surface receives live work rows for thought and tool feedback', () => {
+  // Regression: LivePresence accepted a `work` prop but Conversation never
+  // passed it, so the thought cloud and tool bench could never show live data.
+  assert.match(client, /pending: pending \|\| null,\s*work,/)
+  assert.match(client, /row\.thought \|\| row\.preview/)
+  assert.match(client, /function LiveBotPresence/)
+})

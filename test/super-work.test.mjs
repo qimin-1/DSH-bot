@@ -117,6 +117,52 @@ test('work content is redacted and corrupt storage is quarantined', () => {
   } finally { cleanup(dir) }
 })
 
+test('a blocked question pauses the same work order and an answer resumes it', () => {
+  const dir = tmp()
+  try {
+    const store = make(dir)
+    const work = create(store)
+    assert.equal(store.ask(work.id, '阈值是多少？').ok, false, 'ask only while running')
+    store.markRunning(work.id)
+    const asked = store.ask(work.id, '验收阈值是多少？').work
+    assert.equal(asked.status, 'waiting_input')
+    assert.equal(asked.question.text, '验收阈值是多少？')
+    assert.equal(store.append(work.id, '顺带补 p99').work.status, 'waiting_input')
+    assert.equal(store.markReported(work.id, '我先按 200ms 做了').waiting, true)
+    assert.equal(store.get(work.id).status, 'waiting_input', 'a reply never closes an open question')
+    assert.equal(store.verify(work.id, '看了报告').ok, false)
+    assert.equal(store.deliver(work.id, '当作完成').ok, false)
+    const answered = store.answer(work.id, '阈值 250ms，p99 也要').work
+    assert.equal(answered.status, 'running')
+    assert.equal(answered.question.answer, '阈值 250ms，p99 也要')
+    assert.equal(store.summary().awaitingAnswer, 0)
+    assert.equal(store.markReported(work.id, '按 250ms 完成').work.status, 'reported')
+    assert.equal(store.verify(work.id, '看过测量数据').ok, true)
+  } finally { cleanup(dir) }
+})
+
+test('cancel closes an open order and refuses a late completion', () => {
+  const dir = tmp()
+  try {
+    const store = make(dir)
+    const work = create(store)
+    store.markRunning(work.id)
+    store.ask(work.id, '要继续吗？')
+    assert.equal(store.summary().awaitingAnswer, 1)
+    const cancelled = store.cancel(work.id, '操作者改主意了').work
+    assert.equal(cancelled.status, 'cancelled')
+    assert.equal(cancelled.cancelReason, '操作者改主意了')
+    assert.equal(store.summary().awaitingAnswer, 0)
+    assert.equal(store.summary().openCount, 0)
+    assert.equal(store.markReported(work.id, '迟到的结果').ok, false)
+    assert.equal(store.get(work.id).status, 'cancelled')
+    assert.equal(store.append(work.id, '再加一点').ok, false)
+    assert.equal(store.verify(work.id, '看过').ok, false)
+    assert.equal(store.deliver(work.id, '交付').ok, false)
+    assert.equal(store.cancel(work.id, '重复取消').duplicate, true)
+  } finally { cleanup(dir) }
+})
+
 test('invalid transitions and missing records return explicit errors', () => {
   const dir = tmp()
   try {
