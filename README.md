@@ -12,6 +12,22 @@ that has no ACP endpoint; no third-party CLI is required for the native default,
 binding is opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
 depth (defaults: 1,000,000 / 110,000 / medium).
 
+**Streaming live feedback (0.49.2) and negotiated effort (0.49.3).** A provider
+rejection is parsed into its allowed reasoning tiers, cached per provider/model,
+and the dead turn is retried once at the nearest accepted tier — up or down, with
+an exact tie resolving to the lower tier. A child records the tier it was
+created with, so a stale child is replaced instead of resuming an incompatible
+route; there is no model-family table in the code. Reasoning and answer deltas
+now keep their
+line structure and a longer bounded window (`thought` 1,200 chars, `preview`
+1,500), with `thoughtChars` and a monotonic `rev`. The panel's `LiveText`
+reconstructs the stream from the bounded tail and reveals it with a caret, so
+the thought cloud scrolls continuously instead of changing once per poll; the
+live answer grows in place instead of being clipped to 160 characters. Live
+work is polled every 300 ms while a member runs and the transcript every 1.5 s
+while busy, and a live row ending pulls the transcript immediately, so a
+finished reply no longer waits for the 5 s idle poll.
+
 **Blocking questions, silent notes and cancellation (0.49.0).** A chief handling a
 supervisor work order can call `teamkit ask` when it is blocked on a decision only the
 global supervisor can make. The order moves to `waiting_input`, the supervisor is woken

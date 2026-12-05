@@ -66,7 +66,12 @@ test('native timeout paths pause instead of forgetting the child', () => {
   const index = read('lib/index.js')
   const freshFailure = index.slice(index.indexOf('if (failure) {', index.indexOf('let result')), index.indexOf('if (reply) {', index.indexOf('let result')))
   assert.match(freshFailure, /return pauseTurn\(failure, act\.childId\)/)
-  assert.doesNotMatch(freshFailure, /clearChild/)
+  // A timeout still pauses. Only a provider effort rejection learns the allowed
+  // set and retries with a fresh child; that branch is gated by the raw error.
+  assert.match(freshFailure, /const rawEffortError = recentEffortError\(act\.childId\)/)
+  assert.match(freshFailure, /const learned = rawEffortError \? effortCaps\.learn/)
+  assert.match(freshFailure, /nearestReasoningEffort\(run\.reasoningEffort, learned\.efforts\)/)
+  assert.match(freshFailure, /effortRetry: true/)
   assert.match(index, /emit\('send-paused'/)
   assert.match(index, /path: '\/api\/teamkit\/resume'/)
   assert.match(index, /continuationPrompt\(pending\)/)

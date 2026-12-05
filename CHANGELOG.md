@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.49.3 — 2026-12-05
+
+Reasoning effort is negotiated at runtime instead of being pinned to a model
+family.
+
+- **Learn the accepted tiers from the provider.** A rejection such as
+  `reasoning_effort must be low, high, xhigh, max, or an integer within [1, 100]`
+  is parsed into an ordered set and persisted per `provider/model` under
+  `effort-caps.json`. The learned set outranks advertised model metadata, which
+  can list `medium` even when the upstream rejects it.
+- **Switch up or down to the nearest accepted tier.** `nearestReasoningEffort`
+  searches the full provider order (including `xhigh`) in both directions; an
+  exact tie resolves to the lower tier to keep latency and cost down. There is
+  no DeepSeek-specific table in the code.
+- **Retry the turn automatically, once.** When a native turn dies on an effort
+  rejection, the host records `effort-auto-switch` (`from`, `to`, `allowed`,
+  `source`), folds the dead child into memory, starts a fresh child with the
+  learned tier and repeats the same message. The retry is bounded to one extra
+  attempt; a second failure pauses as before. The next turn uses the learned set
+  with no failure at all.
+- **Child bindings remember their tier.** `childEffort` is persisted when a
+  child is created, so a later capability change replaces a stale child once
+  instead of resuming an incompatible session.
+- **Tests.** 272/272, including a host test that proves the first activation
+  fails on the simulated 400, the second activation carries the learned `low`,
+  the cache is written, and the audit event is emitted.
+
+## 0.49.2 — 2026-12-05
+
+Live feedback reads as a stream, and a finished turn reaches the transcript at
+once.
+
+- **A rejected reasoning tier no longer kills every native turn.** A DeepSeek
+  V4.1 route rejects `medium` with `reasoning_effort must be low, high, xhigh or
+  max`, so every room Bot used to fail after a few seconds with
+  `子 agent 未完成：error`. A first compatibility mapping avoided the rejected
+  value; 0.49.3 replaced it with runtime negotiation. The old child is folded
+  into memory and replaced once
+  (`childEffort` is persisted on the binding) because a resumed DSH child keeps
+  the options it was created with.
+- **Reasoning keeps its lines.** The host now redacts and bounds live bodies
+  without collapsing them into one paragraph: a 1,200-character thought window
+  and a 1,500-character answer preview, both carrying `thoughtChars` and a
+  monotonic `rev`. Raw accumulators still never cross the wire.
+- **The panel reveals text at reading pace.** `LiveText` rebuilds the stream
+  from the bounded tail (matching the previous tail against the new head) and
+  typewrites it with a caret; the thought cloud actually scrolls instead of
+  snapping to a new snippet every poll. The cloud stays mounted while the tool
+  workbench is shown, so it does not retype the whole thought afterwards, and
+  it pins itself to the newest line again when the bench hands the row back.
+- **The answer grows in place.** The live preview is no longer clipped to 160
+  characters; it is a scrollable body that follows the stream.
+- **No dead gap after the animations.** Live work is polled every 300 ms while
+  a member runs (2.4 s idle), the transcript every 1.5 s while busy (5 s idle),
+  and a live row ending triggers an immediate transcript pull plus retries at
+  350 ms and 1.2 s. Send also rechecks at 0.6/1.5/3/7/12 s.
+- **Less tool round-tripping for small talk.** The supervisor answers a
+  greeting that needs no room state directly instead of reading a full brief.
+- **Tests.** 268/268, including the DeepSeek V4.1 effort mapping, multi-line
+  reasoning, bounded live bodies, revision monotonicity and the client
+  streaming/poll contract.
+
 ## 0.49.1 — 2026-12-04
 
 Live work feedback fixes from the redesigned panel.

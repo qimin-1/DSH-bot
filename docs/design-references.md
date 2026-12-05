@@ -6,7 +6,7 @@ what was read, what was adopted, and what was deliberately left out, so the
 choices can be audited later. It is a design note, not a dependency list; the
 plugin has no runtime dependency on any of these projects.
 
-Last reviewed: 2026-12-04 (plugin 0.49.0).
+Last reviewed: 2026-12-05 (plugin 0.49.2).
 
 ## Sources
 

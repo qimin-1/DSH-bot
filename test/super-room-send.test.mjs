@@ -661,7 +661,7 @@ test('live reasoning/text deltas reach the work row and tool timing is exposed',
     if (name === 'chief') {
       hostRef.fire('session/event', { id: childId }, {
         type: 'assistant/live-chunk',
-        data: { chunk: { type: 'reasoning-delta', text: '我先读取配置文件。' } },
+        data: { chunk: { type: 'reasoning-delta', text: '我先读取配置文件。\n然后检查结果。' + ('细节'.repeat(150) + '\n').repeat(10) + '结束标记' } },
       })
       hostRef.fire('session/event', { id: childId }, {
         type: 'tool/call',
@@ -696,7 +696,11 @@ test('live reasoning/text deltas reach the work row and tool timing is exposed',
     const sent = await sending
     assert.equal(sent.body.ok, true, JSON.stringify(sent.body))
     assert.ok(mid, 'the live row is visible while the turn runs')
-    assert.match(mid.thought, /我先读取配置文件/)
+    assert.match(mid.thought, /结束标记/)
+    assert.ok(mid.thought.includes('\n'), 'reasoning keeps its line breaks')
+    assert.ok(mid.thought.length > 180, 'the live thought window is longer than one line')
+    assert.ok(mid.thoughtChars > mid.thought.length, 'the wire carries only a bounded body')
+    assert.ok(mid.rev > 0, 'every live update carries a revision')
     assert.match(mid.preview, /正在输出结果/)
     assert.equal(mid.stage, 'reply')
     assert.ok(mid.lastToolAt > 0)

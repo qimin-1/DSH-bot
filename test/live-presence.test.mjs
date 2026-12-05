@@ -42,8 +42,9 @@ test('0.41.4 shows target members immediately and only streams real work fields'
   // of fabricated status sentences.
   assert.match(client, /const text = row \? \(row\.thought \|\| row\.preview \|\| ''\) : ''/)
   assert.match(client, /isTool \? h\(ToolScene, \{ label: row && row\.currentLabel \}\)/)
-  assert.match(client, /: h\(ThoughtCloud, \{ text \}\)/)
-  assert.match(client, /ref\.current\.scrollTop = ref\.current\.scrollHeight/)
+  assert.match(client, /h\(ThoughtCloud, \{ text, active: !isTool \}\)/)
+  assert.match(client, /function LiveText/)
+  assert.match(client, /if \(box\) box\.scrollTop = box\.scrollHeight/)
   assert.doesNotMatch(client, /正在挑选最合适的成员|正在准备上下文与历史|工具调用中，步骤会实时出现/)
 })
 

@@ -52,3 +52,15 @@ test('the conversation surface receives live work rows for thought and tool feed
   assert.match(client, /row\.thought \|\| row\.preview/)
   assert.match(client, /function LiveBotPresence/)
 })
+
+test('live text streams continuously and the transcript lands when the turn ends', () => {
+  // The host sends a bounded tail; the panel must reconstruct and reveal it,
+  // not replace the bubble once per poll.
+  assert.match(client, /function LiveText/)
+  assert.match(client, /queueRef\.current/)
+  assert.match(client, /tk-streamCaret/)
+  // Fast work cadence plus an immediate transcript pull at turn end.
+  assert.match(client, /liveWork \? 300 : 2400/)
+  assert.match(client, /\(pending \|\| liveWork\) \? 1500 : POLL_MS/)
+  assert.match(client, /prevLiveRef/)
+})

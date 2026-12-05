@@ -7,7 +7,7 @@ import {
   DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_REASONING_EFFORT,
   normalizeContextWindow, normalizeMaxOutputTokens, normalizeReasoningEffort,
   normalizeRunConfig, estimateTokens, shouldResetContext, nearestReasoningEffort,
-  effectiveRunOptions, REASONING_EFFORTS,
+  effectiveRunOptions, REASONING_EFFORTS, EFFORT_ORDER,
 } from '../lib/run-config.js'
 import { RoomStore } from '../lib/store.js'
 import { parseTemplate } from '../lib/template.js'
@@ -36,23 +36,48 @@ test('run defaults are one million context, 110k output and medium reasoning', (
   assert.equal(normalizeReasoningEffort('nonsense'), 'medium')
 })
 
-test('effort resolution never invents an unsupported level', () => {
+test('effort resolution moves to the nearest supported tier in either direction', () => {
   const levels = ['off', 'low', 'high', 'max']
-  assert.equal(nearestReasoningEffort('medium', levels), 'high')
+  // A tie (medium between low and high) resolves down to keep latency/cost down.
+  assert.equal(nearestReasoningEffort('medium', levels), 'low')
+  assert.equal(nearestReasoningEffort('medium', ['low', 'high']), 'low')
   assert.equal(nearestReasoningEffort('off', levels), 'off')
   assert.equal(nearestReasoningEffort('medium', ['off', 'low', 'medium', 'high']), 'medium')
   assert.equal(nearestReasoningEffort('medium', []), '')
+  // Upward when the lower tier is farther away.
+  assert.equal(nearestReasoningEffort('medium', ['high', 'max']), 'high')
+  // xhigh is a real upstream tier even though the panel does not list it.
+  assert.ok(EFFORT_ORDER.includes('xhigh'))
+  assert.equal(nearestReasoningEffort('high', ['xhigh', 'max']), 'xhigh')
   const eff = effectiveRunOptions(
     { contextWindow: 1_000_000, maxOutputTokens: 110_000, reasoningEffort: 'medium' },
     { ok: true, maxOutputTokens: 64_000, contextWindow: 450_000, reasoningEfforts: [{ id: 'low' }, { id: 'high' }] },
   )
   assert.equal(eff.maxTokens, 64_000)
   assert.equal(eff.clampedOutput, true)
-  assert.equal(eff.effectiveReasoningEffort, 'high')
+  assert.equal(eff.effectiveReasoningEffort, 'low')
   assert.equal(eff.effortFallback, true)
   const unknown = effectiveRunOptions({ reasoningEffort: 'medium' }, { ok: false })
   assert.equal(unknown.effortUnverified, true)
   assert.equal(unknown.effectiveReasoningEffort, '')
+})
+
+test('a learned provider set overrides metadata and selects dynamically', () => {
+  const learned = { efforts: ['low', 'high', 'xhigh', 'max'], source: 'error' }
+  const base = { reasoningEffort: 'medium' }
+  const opts = effectiveRunOptions(base, { ok: false, provider: 'x', model: 'any' }, learned)
+  assert.equal(opts.effectiveReasoningEffort, 'low')
+  assert.equal(opts.effortSource, 'error')
+  assert.equal(opts.effortUnverified, false)
+  assert.equal(effectiveRunOptions({ reasoningEffort: 'high' }, { ok: false }, learned).effectiveReasoningEffort, 'high')
+  assert.equal(effectiveRunOptions({ reasoningEffort: 'max' }, { ok: false }, learned).effectiveReasoningEffort, 'max')
+  // Metadata claiming medium is irrelevant once the provider rejected it.
+  const generic = effectiveRunOptions(
+    base,
+    { ok: true, reasoningEfforts: [{ id: 'off' }, { id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'high' }, { id: 'max' }] },
+    learned,
+  )
+  assert.equal(generic.effectiveReasoningEffort, 'low')
 })
 
 test('context budget estimates and compacts at 80 percent', () => {

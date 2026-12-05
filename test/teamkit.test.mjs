@@ -7,7 +7,7 @@ import { parseTemplate, parseYamlSubset, looksForbidden, validateRoom, MAX_ROOM_
 import { parseRoute, buildRoutePrompt, routeMessageText, ROUTE_FLOOR } from '../lib/router.js'
 import { OverlapGate, cronMatches } from '../lib/trigger.js'
 import { RoomStore } from '../lib/store.js'
-import { activationName, messageError, botPrompt, normalizeQuote, MAX_MESSAGE_CHARS, describeTool, safeWorkText, toolExitFailed, routeLabel } from '../lib/index.js'
+import { activationName, messageError, botPrompt, normalizeQuote, MAX_MESSAGE_CHARS, describeTool, safeWorkText, safeWorkBody, toolExitFailed, routeLabel } from '../lib/index.js'
 import { tailEvents, clampLimit, rotateIfLarge, pageEvents, allEvents } from '../lib/feed.js'
 import { transcriptMarkdown, exportFileName, stamp } from '../lib/export.js'
 import { BOT_CATALOG, BOT_CATEGORIES, roomTemplateFromBots } from '../lib/catalog.js'
@@ -62,6 +62,11 @@ test('live work rows map DSH tools to Chinese activities and redact secrets', ()
   assert.equal(describeTool('bash', '{bad').label, '执行命令')
   assert.equal(safeWorkText('x'.repeat(100), 20).length, 20)
   assert.equal(safeWorkText('  a \n b  ', 20), 'a b')
+  // Live bodies keep their line structure; the newest tail is what matters.
+  assert.equal(safeWorkBody('第一行\n  第二行  \n\n\n第三行', 80), '第一行\n  第二行\n\n第三行')
+  assert.equal(safeWorkBody('x'.repeat(50), 20), '…' + 'x'.repeat(19))
+  assert.equal(safeWorkBody('x'.repeat(50), 20, { head: true }), 'x'.repeat(19) + '…')
+  assert.ok(!safeWorkBody('Bearer abcdef1234567890\nok', 80).includes('abcdef1234567890'))
 
   // DSH's shell often returns a failed command as a normal result with an
   // exit marker; the live strip must not paint that as a green check.
@@ -320,6 +325,12 @@ test('store binds a bot child durably and rejects unknown rooms/bots', async () 
   await new Promise((res) => setTimeout(res, 10))
   assert.equal(store.bindChild(r.id, 'a', 'child-2', 2).ok, true)
   assert.equal(again.byName('r1').bots.find((b) => b.name === 'a').childId, 'child-2')
+  // The effort the child was created with survives a restart, and clearing the
+  // child drops it so a stale route cannot be mistaken for the current one.
+  store.bindChild(r.id, 'a', 'child-3', 3, 'high')
+  assert.equal(again.byName('r1').bots.find((b) => b.name === 'a').childEffort, 'high')
+  store.clearChild(r.id, 'a')
+  assert.equal(again.byName('r1').bots.find((b) => b.name === 'a').childEffort, undefined)
   assert.equal(store.bindChild(999, 'a', 'x', 1).ok, false)
   assert.equal(store.bindChild(r.id, 'ghost', 'x', 1).ok, false)
   fs.rmSync(dir, { recursive: true, force: true })
