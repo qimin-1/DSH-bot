@@ -12,12 +12,27 @@ that has no ACP endpoint; no third-party CLI is required for the native default,
 binding is opt-in per bot. Each bot carries its own context budget, output ceiling and reasoning
 depth (defaults: 1,000,000 / 110,000 / medium).
 
-**Streaming live feedback (0.49.2) and negotiated effort (0.49.3).** A provider
+**Streaming live feedback (0.49.2), negotiated effort (0.49.3), route recovery
+(0.49.4) and loop/overflow hardening (0.49.5).** A provider
 rejection is parsed into its allowed reasoning tiers, cached per provider/model,
 and the dead turn is retried once at the nearest accepted tier — up or down, with
 an exact tie resolving to the lower tier. A child records the tier it was
 created with, so a stale child is replaced instead of resuming an incompatible
-route; there is no model-family table in the code. Reasoning and answer deltas
+route; there is no model-family table in the code. The router validates the room
+root's model against the live provider catalogue (cached per provider): a retired
+alias falls back to the operator's global default instead of failing every
+classification, and a router that runs out of time falls back to the lead rather
+than failing the send. A chain that repeats the same request and result emits
+`chain-stagnant` and stops; a context-window overflow is classified (a rate
+limit, a quota, an output ceiling and a byte-sized 413 are excluded), the bot's
+window narrows and the turn is retried once. A context-overflow that used to
+surface as an opaque error now carries a reason. Credentials are redacted by
+span, so a PEM key, a JWT or a cloud access key can no longer be persisted
+verbatim, and quoted, relayed and noted text is fenced so it cannot open or close
+a prompt heading. The supervisor brief reports a stopped-without-reply turn as
+`paused_turn`/`waiting` rather than idle, decides a pause against a later failure
+by recency, and clears a pause only when the bot that paused answers. Reasoning
+and answer deltas
 now keep their
 line structure and a longer bounded window (`thought` 1,200 chars, `preview`
 1,500), with `thoughtChars` and a monotonic `rev`. The panel's `LiveText`

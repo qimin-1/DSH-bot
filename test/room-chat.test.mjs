@@ -32,6 +32,20 @@ test('everyone and all expand only when no member owns the token', () => {
   assert.equal(parseMentions('@everyone調査', bots).everyone, false)
 })
 
+test('a mention inside code or a link target is an example, never a handoff', () => {
+  // A bot that quotes `@QA` in a snippet must not start a relay turn, and a
+  // Markdown link must not resolve to a member whose name is in its URL.
+  assert.deepEqual(parseMentions('用 `@QA` 这个写法', bots).names, [])
+  assert.deepEqual(parseMentions('示例：\n```\n@QA 会接手\n```\n', bots).names, [])
+  assert.deepEqual(parseMentions('见 [文档](https://x/@QA)', bots).names, [])
+  assert.equal(parseMentions('`@everyone` 只是示例', bots).everyone, false)
+  // Prose outside the code still routes.
+  assert.deepEqual(parseMentions('示例 `@sre` 但请 @QA 接手', bots).names, ['qa'])
+  // An unterminated fence still swallows the rest, so a truncated reply cannot
+  // hand off to everyone by accident.
+  assert.deepEqual(parseMentions('```\n@QA', bots).names, [])
+})
+
 test('reply policy mirrors the reference room modes', () => {
   const room = { lead: 'sre', bots, responder: 'auto' }
   assert.equal(staticTargets(room, '磁盘满了'), null)

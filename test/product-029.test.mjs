@@ -43,7 +43,7 @@ test('all prompt scaffolding around the persona is English', () => {
   assert.doesNotMatch(prompt, CJK)
   assert.match(prompt, /\[USER BASIC INFORMATION/)
   assert.match(prompt, /\[USER ARCHIVE\]/)
-  assert.match(prompt, /\[QUOTED MESSAGE FROM Architect\]/)
+  assert.match(prompt, /<<< QUOTED MESSAGE FROM Architect\nquoted evidence\n>>>/)
   assert.match(prompt, /\[ROOM INSTRUCTIONS/)
 })
 

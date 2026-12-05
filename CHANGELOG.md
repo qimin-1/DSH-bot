@@ -1,5 +1,103 @@
 # Changelog
 
+## 0.49.5 — 2026-12-05
+
+Self-audit fixes, plus five mechanisms ported from DS Bot. 303/303 tests.
+
+### Fixed
+
+- **A router that ran out of time failed the whole send.** The route budget and
+  the caller's disconnect both arrive as an `AbortError`. The route budget now
+  falls back to the lead (`route-debug · route-timeout`), while a real
+  disconnect still aborts; previously a slow router returned an error and no bot
+  answered at all.
+- **The provider catalogue was read twice per routed message.** Room route and
+  global default each paid a live `listModels` with a 4 s ceiling, which was the
+  6.7 s route latency on a real send. Reads are now cached per provider for 60 s,
+  and a rejected read is not cached.
+- **A pause masked a later hard failure.** A pause followed by a `send-failed`
+  reported the room as `waiting` forever. Status is now decided by recency, and a
+  pause is only cleared by a reply from **the bot that paused** — another member
+  speaking no longer hides a durable, resumable checkpoint.
+- **A byte-truncated event window read as complete.** `windowLimited` was
+  inferred from the record count, but the reader is also bounded by 512 KiB, so a
+  busy room silently reported "no failures". `readTail` now reports truncation.
+- **A pause carried no evidence.** `lastPaused` is now part of the evidence the
+  brief tells the orchestrator to cite.
+- **The event log kept only one previous generation.** A room that logged past
+  the cap twice between two visits lost its transcript while export, search and
+  metrics presented the result as history. Two generations are kept and a
+  `log-rotated` record discloses the gap.
+- **Orphaned turn watches grew without bound.** A detached resumed send whose
+  child never publishes `turn-stopping` pinned the room object plus both prompt
+  strings and left a permanently "working" row. Every registration now carries
+  an expiry that sweeps both maps and closes the row.
+- **A stale router probe was never invalidated.** Changing the global model now
+  clears the last-resort route cache and the catalogue cache.
+- **A mention inside code started a relay.** `` `@qa` `` in a fenced block,
+  inline code or a Markdown link target is an example, not a handoff.
+- **Two events in one millisecond collapsed into one panel row.** Records now
+  carry a monotonic `seq`; the panel keys on it and falls back to the content
+  key for older records. A restart continues from the highest seq in the log, so
+  a new run cannot collide with an earlier one.
+
+### Added
+
+- **Stagnation detection.** A chain is bounded by a turn count, and a count
+  cannot tell progress from repetition. Each completed turn is fingerprinted per
+  (chain, bot); a chain that repeats the same request and result `stagnationLimit`
+  times (default 3) emits `chain-stagnant` and stops instead of spending the rest
+  of its budget.
+- **Context-overflow classification and one retry.** A provider whose real
+  window is smaller than its metadata rejects the turn with a context error,
+  which used to surface as an opaque "子 agent 未完成：error". The classifier
+  separates a real token overflow from a rate limit, a quota, an output ceiling
+  and a byte-sized 413; the host narrows the bot's window to the stated limit (or
+  a conservative fraction of the input size), folds the dead child into memory
+  and repeats the same message once.
+- **Span-based credential redaction.** `redactSecrets` could not see a PEM
+  private key, a JWT, an AWS/Alibaba/Tencent access key, a fine-grained GitHub
+  token, a Stripe key or a URL password, so all of them were persisted verbatim
+  in the library, the event feed, the work orders and the bot notes. Overlapping
+  spans now merge, so nothing is left half-visible.
+- **Fences for untrusted text.** A quoted message, a relayed reply and a silent
+  note could contain `[ROOM INSTRUCTIONS — applies every turn]` and be
+  indistinguishable from the real block. The fence width grows past the longest
+  bracket run in the body (both directions) and labels are sanitized, so the
+  body can neither open nor close a heading.
+- **Answer order for a serial broadcast.** Members answer one at a time through
+  the room queue but were never told that. Each member now sees the order and its
+  own position, so the second and third add to the room instead of repeating it.
+
+## 0.49.4 — 2026-12-05
+
+A paused turn is no longer reported as idle, and the router works again when the
+room root still names a retired model alias.
+
+- **Paused turns are visible to the supervisor.** `send-paused` was counted as
+  neither a reply nor a failure, so a room whose turn stopped with no answer read
+  as healthy `idle`. The brief now counts `counts.paused`, exposes
+  `pausedText`/`lastPaused`, raises `paused_turn` when the pause is newer than the
+  last reply, reports the room as `waiting`, and totals `pausedTurns` for rooms
+  whose pause is still current. A later reply clears the signal while the event
+  stays in the window.
+- **A stale room model no longer disables routing.** The room root session can
+  outlive the model alias it was created with (for example a bare alias after
+  the relay renamed its models). Every classification then failed and silently
+  fell back to the lead, which looked like routing was working while no
+  specialist ever answered. `resolveRoute` now checks the provider catalogue
+  (`modelListIncludes`), accepts the room route only when the model is still
+  listed, otherwise logs one `route-debug · stale-agent-route`, then falls back
+  to the operator's global default and finally the registry. An empty or
+  unreadable catalogue is treated as unverifiable and never blocks a route.
+- **Route classification negotiates its effort tier.** The router asks for the
+  cheapest tier (`off`), which DeepSeek V4.1 also rejects. It now uses the
+  learned capability set when present and retries once on a
+  `reasoning_effort` rejection, recording `route-debug · effort-retry`.
+- **Tests.** 275/275, including a host test where a room carries a retired alias,
+  the global default is valid, and the router recovers both its model and its
+  effort tier before a member answers.
+
 ## 0.49.3 — 2026-12-05
 
 Reasoning effort is negotiated at runtime instead of being pinned to a model

@@ -8,7 +8,7 @@ import { parseRoute, buildRoutePrompt, routeMessageText, ROUTE_FLOOR } from '../
 import { OverlapGate, cronMatches } from '../lib/trigger.js'
 import { RoomStore } from '../lib/store.js'
 import { activationName, messageError, botPrompt, normalizeQuote, MAX_MESSAGE_CHARS, describeTool, safeWorkText, safeWorkBody, toolExitFailed, routeLabel } from '../lib/index.js'
-import { tailEvents, clampLimit, rotateIfLarge, pageEvents, allEvents } from '../lib/feed.js'
+import { tailEvents, readTail, clampLimit, rotateIfLarge, pageEvents, allEvents } from '../lib/feed.js'
 import { transcriptMarkdown, exportFileName, stamp } from '../lib/export.js'
 import { BOT_CATALOG, BOT_CATEGORIES, roomTemplateFromBots } from '../lib/catalog.js'
 
@@ -253,7 +253,7 @@ test('a quoted message reaches the prompt and is bounded', () => {
   assert.equal(normalizeQuote(room, { bot: 'seo', text: '   ' }), null)
   assert.equal(normalizeQuote(room, null), null)
   const p = botPrompt(room, 'persona', '继续', q)
-  assert.match(p, /\[QUOTED MESSAGE FROM SEO 策略\]/)
+  assert.match(p, /<<< QUOTED MESSAGE FROM SEO 策略\n原话：先看证据。\n>>>/)
   assert.match(p, /原话：先看证据。/)
   assert.ok(p.endsWith('继续'))
   // A 2,000-character quote is cut to the 1,000-character prompt bound.
@@ -418,10 +418,23 @@ test('event feed reads a bounded tail instead of the whole log', () => {
   for (const rec of got) assert.equal(typeof rec.ts, 'number')
   // Ascending order is preserved inside the window.
   for (let i = 1; i < got.length; i++) assert.ok(got[i].ts > got[i - 1].ts)
+  // The byte window bound is disclosed, so a classifier does not read "no
+  // failure in the window" as "no failure".
+  assert.equal(readTail(file, 'a', 200, 4096).truncated, true)
+  // A record-count bound is disclosed too: 400 records exist and the reader
+  // only returned 200, so an older failure could be outside the window.
+  assert.equal(readTail(file, 'a', 200).truncated, true)
+  assert.equal(readTail(file, 'a', 5).truncated, true)
+  // Nothing is truncated when the window holds the whole file. The record
+  // bound is clamped to 200, so the untruncated case needs a file that fits.
+  const small = path.join(dir, 'small.jsonl')
+  fs.writeFileSync(small, rows.slice(0, 120).join('\n') + '\n')
+  assert.equal(readTail(small, 'a', 200, 1024 * 1024).truncated, false)
+  assert.equal(readTail(small, 'a', 200, 1024 * 1024).items.length, 120)
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('event log rotates once past the cap and keeps the previous generation', () => {
+test('event log rotates once past the cap and keeps two previous generations', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teamkit-'))
   const file = path.join(dir, 'events.jsonl')
   fs.writeFileSync(file, 'small\n')
@@ -431,10 +444,18 @@ test('event log rotates once past the cap and keeps the previous generation', ()
   assert.equal(rotateIfLarge(file, 1024), true)
   assert.equal(fs.existsSync(file), false)
   assert.equal(fs.readFileSync(file + '.1', 'utf8').length, 2048)
-  // A fresh append plus a second rotation replaces the older generation.
+  // A fresh append plus a second rotation moves the first one aside instead of
+  // deleting it, so a room that logs past the cap twice between two visits
+  // still has its transcript.
   fs.writeFileSync(file, 'y'.repeat(2048))
   assert.equal(rotateIfLarge(file, 1024), true)
   assert.equal(fs.readFileSync(file + '.1', 'utf8')[0], 'y')
+  assert.equal(fs.readFileSync(file + '.2', 'utf8')[0], 'x')
+  // A third rotation drops the oldest generation and keeps the other two.
+  fs.writeFileSync(file, 'z'.repeat(2048))
+  assert.equal(rotateIfLarge(file, 1024), true)
+  assert.equal(fs.readFileSync(file + '.1', 'utf8')[0], 'z')
+  assert.equal(fs.readFileSync(file + '.2', 'utf8')[0], 'y')
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -476,11 +497,13 @@ test('history pages backwards by offset without timestamp collisions', () => {
   assert.equal(pageEvents(file, 'a', 10, -5).items[9].detail.n, 132)
   assert.equal(allEvents(file, 'b').length, 1)
   assert.equal(allEvents(file, 'a').length, 132)
-  // Export reads the rotated generation first, then the live file.
+  // Export reads both rotated generations first, then the live file.
   fs.writeFileSync(file + '.1', JSON.stringify({ ts: 999, kind: 'send', room: 'a', detail: { n: 0 } }) + '\n')
+  fs.writeFileSync(file + '.2', JSON.stringify({ ts: 998, kind: 'send', room: 'a', detail: { n: -1 } }) + '\n')
   const whole = allEvents(file, 'a', true)
-  assert.equal(whole.length, 133)
-  assert.equal(whole[0].detail.n, 0)
+  assert.equal(whole.length, 134)
+  assert.equal(whole[0].detail.n, -1)
+  assert.equal(whole[1].detail.n, 0)
   assert.equal(whole[whole.length - 1].detail.n, 132)
   assert.equal(allEvents(file, 'a').length, 132)
   fs.rmSync(dir, { recursive: true, force: true })

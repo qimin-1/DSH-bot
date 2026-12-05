@@ -72,6 +72,97 @@ test('brief separates live work, reported replies, failures and actual task evid
   assert.ok(brief.attention.some((row) => row.room === 'eng' && row.evidence.some((ref) => ref.ts === 400)))
 })
 
+test('a paused turn is visible instead of a healthy idle room', () => {
+  const brief = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [event(100, 'send-paused', { bot: 'chief', error: '子 agent 未完成：aborted' })],
+      tasks: [],
+    }],
+  })
+  const row = brief.rooms[0]
+  assert.equal(row.status, 'waiting')
+  assert.ok(row.signals.includes('paused_turn'))
+  assert.equal(row.events.counts.paused, 1)
+  assert.equal(row.events.pausedText, '子 agent 未完成：aborted')
+  assert.equal(row.events.windowLimited, false)
+  // The pause itself is the evidence the supervisor is told to cite.
+  assert.ok(row.evidence.some((ref) => ref.kind === 'send-paused' && ref.ts === 100 && ref.bot === 'chief'))
+  // The total tracks rooms whose pause is still current, not the raw event
+  // count in the window.
+  assert.equal(brief.totals.pausedTurns, 1)
+  // A later reply means the turn was resumed; the old pause is no longer a
+  // current signal even though it stays in the event window.
+  const resumed = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [event(100, 'send-paused', { bot: 'chief', error: 'aborted' }), event(200, 'reply', { bot: 'chief' })],
+      tasks: [],
+    }],
+  })
+  assert.ok(!resumed.rooms[0].signals.includes('paused_turn'))
+  assert.equal(resumed.rooms[0].events.counts.paused, 1)
+  assert.equal(resumed.totals.pausedTurns, 0)
+})
+
+test('a pause belongs to its bot and never masks a later failure', () => {
+  // Another member speaking does not resume a paused bot: the durable,
+  // operator-resumable checkpoint would disappear from the brief.
+  const other = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [event(100, 'send-paused', { bot: 'chief' }), event(200, 'reply', { bot: 'scout' })],
+      tasks: [],
+    }],
+  })
+  assert.ok(other.rooms[0].signals.includes('paused_turn'))
+  assert.equal(other.totals.pausedTurns, 1)
+
+  // Pause, resume, then a hard failure: the newest outcome decides the status,
+  // so a room whose turn died is never reported as merely waiting.
+  const failed = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [
+        event(100, 'send-paused', { bot: 'chief' }),
+        event(200, 'send-failed', { bot: 'chief', error: 'provider 500' }),
+      ],
+      tasks: [],
+    }],
+  })
+  assert.equal(failed.rooms[0].status, 'failed')
+  assert.ok(failed.rooms[0].signals.includes('latest_turn_failed'))
+  assert.ok(!failed.rooms[0].signals.includes('paused_turn'))
+  assert.equal(failed.totals.pausedTurns, 0)
+
+  // A pause newer than the last failure is the current state again.
+  const pausedAgain = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [
+        event(100, 'send-failed', { bot: 'chief', error: 'provider 500' }),
+        event(200, 'send-paused', { bot: 'chief' }),
+      ],
+      tasks: [],
+    }],
+  })
+  assert.equal(pausedAgain.rooms[0].status, 'waiting')
+  assert.ok(pausedAgain.rooms[0].signals.includes('paused_turn'))
+  assert.ok(!pausedAgain.rooms[0].signals.includes('latest_turn_failed'))
+})
+
+test('a byte-truncated window is disclosed instead of read as complete', () => {
+  const brief = buildSupervisorBrief({
+    rows: [{
+      room: room('research'),
+      events: [event(100, 'reply', { bot: 'chief' })],
+      eventsTruncated: true,
+      tasks: [],
+    }],
+  })
+  assert.equal(brief.rooms[0].events.windowLimited, true)
+})
+
 test('a failed task read is unknown, never an empty healthy board', () => {
   const brief = buildSupervisorBrief({ rows: [{ room: room('eng'), taskError: 'materialize failed', tasks: [] }] })
   const row = brief.rooms[0]

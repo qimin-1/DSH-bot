@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { LibraryStore, redactSecrets, looksSecretLike } from '../lib/library.js'
 import { RoomStore } from '../lib/store.js'
-import { listModelCatalog, normalizeModelRoute, cleanModelToken } from '../lib/models.js'
+import { listModelCatalog, modelListIncludes, normalizeModelRoute, cleanModelToken } from '../lib/models.js'
 import { parseTemplate } from '../lib/template.js'
 import { roomTemplateFromBots, MAIN_BOT, BOT_CATALOG } from '../lib/catalog.js'
 import { botPrompt, MAX_BASIC_CONTEXT_CHARS, resultFailure } from '../lib/index.js'
@@ -167,6 +167,13 @@ test('model catalog is bounded, live and keeps failures generic', async () => {
   assert.deepEqual(normalizeModelRoute({ provider: '', model: '' }), { ok: true, provider: '', model: '' })
   assert.deepEqual(normalizeModelRoute({ provider: 'p', model: 'm' }), { ok: true, provider: 'p', model: 'm' })
   assert.equal(normalizeModelRoute({ provider: 'p', model: '' }).ok, false)
+  // A stale bare alias must be distinguishable from an unreadable catalogue:
+  // false rejects the route, null keeps it because the adapter cannot verify.
+  assert.equal(modelListIncludes([{ id: 'm1' }, { model: 'm2' }], 'm2'), true)
+  assert.equal(modelListIncludes([{ id: 'm1' }], 'deepseek-v4.1-flash-1017'), false)
+  assert.equal(modelListIncludes([], 'm1'), null)
+  assert.equal(modelListIncludes(null, 'm1'), null)
+  assert.equal(modelListIncludes([{ id: 'm1' }], ''), false)
 })
 
 test('templates carry per-bot provider/model and room display metadata', () => {
