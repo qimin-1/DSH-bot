@@ -1,6 +1,6 @@
 # Bot (dsh-teamkit)
 
-> Repository: `linyuan-ai1/dsh-bot` on Gitee. The package/plugin id stays
+> Repository: `qimin-1/DSH-bot` on GitHub. The package/plugin id stays
 > `dsh-teamkit` so existing installs, room data and API routes keep working;
 > only the product name is Bot.
 

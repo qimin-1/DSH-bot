@@ -4,7 +4,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://gitee.com/linyuan-ai1/dsh-bot.git"
+    "url": "https://github.com/qimin-1/DSH-bot.git"
   },
   "description": "Bot: rooms and installable team playbooks over DSH native Agent Teams; every bot is a native in-process DSH subagent by default with per-bot context/output/reasoning settings, or can be paired with a discovered local ACP agent or a local CLI; every DSH agent shares one basic-information and user-Q&A bank, and each bot keeps a compacted long-term memory.",
   "type": "module",
