@@ -196,6 +196,27 @@ test('brief redacts failure text and does not mutate source snapshots', () => {
   assert.match(brief.rooms[0].events.failureText, /\[redacted\]/)
 })
 
+test('an interim line is activity, not a reported reply, and cannot clear a pause', () => {
+  const brief = buildSupervisorBrief({
+    generatedAt: 1000,
+    rows: [{
+      room: room('ops', 1),
+      events: [
+        event(10, 'send-paused', { bot: 'bot-0', turnId: 't1' }),
+        event(20, 'reply', { bot: 'bot-0', interim: true, text: 'I will check the config first.' }),
+      ],
+      work: [],
+      meta: {},
+      tasks: [],
+    }],
+  })
+  const evidence = brief.rooms[0].events
+  assert.equal(evidence.counts.replies, 0, 'a working note is not an answer')
+  assert.equal(evidence.lastReply, null)
+  assert.equal(evidence.pauseOpen, true, 'the resumable checkpoint is still open')
+  assert.equal(brief.rooms[0].status, 'waiting')
+})
+
 test('an empty installation returns a valid zero brief', () => {
   const brief = buildSupervisorBrief({ rows: [], generatedAt: 42 })
   assert.equal(brief.generatedAt, 42)

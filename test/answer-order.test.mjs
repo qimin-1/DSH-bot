@@ -19,8 +19,10 @@ test('a serial broadcast tells each member its real position', () => {
   assert.match(middle, /You are number 2 of 3\. 1 went before you and their replies are already in this room; 1 after you will see your message\./)
   const last = botPrompt(room, 'persona', '请大家看这个问题', null, { bot: 'qa', order })
   assert.match(last, /You are number 3 of 3\. 2 went before you and their replies are already in this room, and you are the last\./)
-  // The message itself still follows the block.
-  assert.ok(middle.endsWith('请大家看这个问题'))
+  // The message itself follows the order block; only the compact reply footer comes after it.
+  assert.ok(middle.includes('请大家看这个问题'))
+  assert.ok(middle.indexOf('请大家看这个问题') > middle.indexOf('[ANSWER ORDER]'))
+  assert.ok(middle.indexOf('请大家看这个问题') < middle.indexOf('[ROOM REPLY]'))
 })
 
 test('a single turn or a relay carries no order block', () => {

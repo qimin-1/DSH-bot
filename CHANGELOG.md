@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.50.1 — 2026-12-06
+
+Muse-style token streaming in the room. 314/314 tests.
+
+The companion app writes each content delta straight into the member's chat
+bubble (`GroupChatManager.memberSpeakListener` → `appendLiveMemberContent`);
+teamkit showed deltas only in the thought cloud and waited for a settled text
+before anything entered the transcript.
+
+### Added
+
+- The live work snapshot now carries `liveText`: the current step's text from
+  its start (8,000 chars, redacted), not the tail used by the thought cloud.
+  `textRaw` stays host-only.
+- The room transcript renders a live bot bubble from that field while the model
+  writes, with a caret, and removes it when the settled reply lands. The bubble
+  is plain text, so a half-written Markdown block cannot reflow mid-stream.
+- `step/start` resets the step's text buffer, so an opening note and the final
+  answer are never concatenated in one bubble; an interim line that already
+  covers the streamed prefix suppresses the duplicate bubble.
+- The host tees `ctx.on('llm/stream')` for a live room child (skipping calls
+  with a `purpose`, such as compaction) and accumulates `text-delta` into the
+  work row at most every 120 ms. This is the seam that actually carries tokens:
+  child sessions delivered **no** `assistant/live-chunk` content deltas in four
+  live probe turns, while the tee showed text growing 126 → 417 → 671 → 842 →
+  1,010 → 1,266 → 1,551 → 1,638 characters while the turn was still running.
+
+## 0.50.0 — 2026-12-06
+
+Room replies are visible while the turn is still running, and one turn settles
+once. 312/312 tests.
+
+The reference projects solved the same problem in the same way: OpenMausBot
+posts every assistant text as the turn runs and treats the last one as the
+reply (`room-reply.ts`), while DS Bot posts each step's line immediately and
+lets a room continue after a 15 s work grace (`groups.js`). A teamkit child
+used to emit exactly one text at the very end — measured on the live host, an
+18-minute turn (33 tool steps) produced a single message only when it stopped.
+
+### Added
+
+- **Interim room lines.** Every assistant text from a child is offered to the
+  room as an `interim` reply: the first line is published immediately, later
+  lines at most every 4 s and at most three per turn, never a duplicate, never
+  a `pass` marker, and clipped to 4,000 characters so a note cannot fill the
+  event log. The final answer is still the settlement text; if it is the same
+  line it is not repeated. `lib/narration.js`.
+- **A compact room-reply footer on every turn.** "Answer in one message. If the
+  request needs work, write one short line saying what you will do before your
+  first tool call, then work; do not narrate every step. End with the result."
+  Resumed children already omitted the protocol and discipline, which left a
+  resumed turn with no reply-shape instruction; the footer restores it at about
+  290 characters instead of the full 5.8 kB scaffold.
+
+### Fixed
+
+- **A fresh turn settled twice.** The fresh activation observed its own result
+  and also received `agent/turn-stopping`, so the room got two identical reply
+  bubbles and the exchange was archived, remembered and counted twice. Live
+  evidence: the 00:08 fresh turn produced `reply`/`archive` at 00:08:01 and
+  again at 00:08:02 for the same child. Settlement is now claimed once per
+  child + turn, whichever seam reports it; a test asserts one reply and one
+  archive when both fire.
+
 ## 0.49.5 — 2026-12-05
 
 Self-audit fixes, plus five mechanisms ported from DS Bot. 303/303 tests.

@@ -13,7 +13,11 @@ binding is opt-in per bot. Each bot carries its own context budget, output ceili
 depth (defaults: 1,000,000 / 110,000 / medium).
 
 **Streaming live feedback (0.49.2), negotiated effort (0.49.3), route recovery
-(0.49.4) and loop/overflow hardening (0.49.5).** A provider
+(0.49.4), loop/overflow hardening (0.49.5), interim room lines (0.50.0) and
+Muse-style token streaming (0.50.1).** A working bot's current step now fills a
+live chat bubble while the model writes, the first settled text is published to
+the room immediately — throttled, capped and de-duplicated — and a fresh turn
+settles once instead of twice. A provider
 rejection is parsed into its allowed reasoning tiers, cached per provider/model,
 and the dead turn is retried once at the nearest accepted tier — up or down, with
 an exact tie resolving to the lower tier. A child records the tier it was

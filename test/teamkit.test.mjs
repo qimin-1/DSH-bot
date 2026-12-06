@@ -231,16 +231,18 @@ test('room instructions reach every bot turn, not just the room view', () => {
   assert.ok(p.startsWith('你负责值班\n\n'))
   assert.match(p, /\[ROOM INSTRUCTIONS — applies every turn, takes priority over chat history\]/)
   assert.match(p, /生产运维协作/)
-  assert.ok(p.endsWith('现在查一下 5xx'))
+  assert.ok(p.includes('现在查一下 5xx'))
+  assert.ok(p.indexOf('现在查一下 5xx') < p.indexOf('[ROOM REPLY]'))
   // A resumed child gets the same current instructions without its persona.
   const resumed = botPrompt(room, '', '继续')
   assert.match(resumed, /生产运维协作/)
-  assert.ok(resumed.endsWith('继续'))
+  assert.ok(resumed.includes('继续'))
   // No room instructions: the persona comes first, the shared team protocol
-  // follows, and the task remains last.
+  // follows, and the task is the last thing before the compact reply footer.
   const bare = botPrompt({}, 'persona', 'task')
   assert.ok(bare.startsWith('persona\n\nTEAM PROTOCOL'))
-  assert.ok(bare.endsWith('task'))
+  assert.ok(bare.includes('task'))
+  assert.ok(bare.indexOf('task') < bare.indexOf('[ROOM REPLY]'))
   // An edit is visible on the very next turn (the stale-context fix).
   assert.match(botPrompt({ instructions: '新的口径' }, '', 'task'), /新的口径/)
 })
@@ -255,7 +257,8 @@ test('a quoted message reaches the prompt and is bounded', () => {
   const p = botPrompt(room, 'persona', '继续', q)
   assert.match(p, /<<< QUOTED MESSAGE FROM SEO 策略\n原话：先看证据。\n>>>/)
   assert.match(p, /原话：先看证据。/)
-  assert.ok(p.endsWith('继续'))
+  assert.ok(p.includes('继续'))
+  assert.ok(p.indexOf('继续') < p.indexOf('[ROOM REPLY]'))
   // A 2,000-character quote is cut to the 1,000-character prompt bound.
   const long = normalizeQuote(room, { bot: 'seo', text: 'x'.repeat(2000) })
   assert.equal(long.text.length, 1000)

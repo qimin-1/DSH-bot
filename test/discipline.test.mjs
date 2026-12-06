@@ -69,7 +69,10 @@ test('a resumed child gets only the changing tail, so the cached prefix stays st
   assert.doesNotMatch(resumed, /WORK DISCIPLINE — role-scoped, applies every turn/)
   // Room instructions are live every turn and stay in front of the message.
   assert.match(resumed, /删除必须人工确认/)
-  assert.ok(resumed.endsWith('second turn'))
+  assert.ok(resumed.includes('second turn'))
+  // The compact room-reply footer follows the message on every turn.
+  assert.match(resumed, /\[ROOM REPLY\] Answer in one message/)
+  assert.ok(resumed.indexOf('second turn') < resumed.indexOf('[ROOM REPLY]'))
   // Prefix stability: the full prompt's opening does not depend on the turn.
   assert.ok(botPrompt(room, 'You are QA.', 'third turn', null, { bot: 'qa' }).startsWith(full.slice(0, full.indexOf('first turn'))))
 })

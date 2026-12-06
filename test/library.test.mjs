@@ -226,13 +226,16 @@ test('prompt injects selected facts, archive warning and lead capability', () =>
   assert.match(p, /not current facts/)
   assert.match(p, /LEAD AUTHORITY/)
   assert.match(p, /member-add/)
-  assert.ok(p.endsWith('现在处理'))
+  assert.ok(p.includes('现在处理'))
+  assert.ok(p.indexOf('现在处理') < p.indexOf('[ROOM REPLY]'))
 
   const member = botPrompt(room, '成员人设', '任务', null, { bot: 'sre', archive: { qa: 0 } })
   assert.equal(member.includes('LEAD AUTHORITY'), false)
   assert.equal(member.includes('[USER ARCHIVE]'), false)
   const huge = botPrompt(room, '', 'x', null, { basicInfo: [{ content: 'x'.repeat(MAX_BASIC_CONTEXT_CHARS + 100) }] })
-  assert.ok(huge.length < MAX_BASIC_CONTEXT_CHARS + TEAM_PROTOCOL.length + 300)
+  // Basic information itself stays bounded; the fixed protocol and the compact
+  // room-reply footer are the only allowed additions on top of that budget.
+  assert.ok(huge.length < MAX_BASIC_CONTEXT_CHARS + TEAM_PROTOCOL.length + 700)
   assert.match(huge, /…/)
 })
 
