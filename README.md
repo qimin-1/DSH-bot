@@ -1,5 +1,7 @@
 # Bot (dsh-teamkit)
 
+[Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md)
+
 > Repository: `qimin-1/DSH-bot` on GitHub. The package/plugin id stays
 > `dsh-teamkit` so existing installs, room data and API routes keep working;
 > only the product name is Bot.
