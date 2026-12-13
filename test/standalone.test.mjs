@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -79,7 +80,7 @@ function host(dataDir, onTurn) {
     contextBankDir: path.join(dataDir, 'bank'),
     routinesEnabled: false,
     hookSecret: '',
-    sendTimeoutMs: 5000,
+    sendTimeoutMs: 5000, deliveryStartMs: 60000,
   })
   return { tools, routes, turns }
 }
@@ -222,7 +223,7 @@ test('a standalone turn is denied the teamkit tool', async () => {
 })
 
 test('standalone client and host contracts stay wired', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   const index = read('lib/index.js')
   assert.match(client, /API \+ '\/standalone'/)
   assert.match(client, /h\('span', null, '独立 Bot'\)/)

@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8')
 
 test('global model is editable in settings and is the visible default', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /globalModelDraft/)
   assert.match(client, /'全局模型'/)
   assert.match(client, /saveGlobalModel/)
@@ -19,7 +20,7 @@ test('global model is editable in settings and is the visible default', () => {
 })
 
 test('per-bot and supervisor model edits persist through the existing bot route', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   const index = read('lib/index.js')
   // The member sheet re-syncs when the selected room or persisted route
   // changes, so switching rooms with two bots named chief cannot reuse stale

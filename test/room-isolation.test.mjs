@@ -44,7 +44,7 @@ function host(dataDir, onTurn) {
     contextBankDir: path.join(dataDir, 'bank'),
     routinesEnabled: false,
     hookSecret: '',
-    sendTimeoutMs: 5000,
+    sendTimeoutMs: 5000, deliveryStartMs: 60000,
   })
   return { tools, routes }
 }

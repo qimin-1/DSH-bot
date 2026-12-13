@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 import { botActionDenied } from '../lib/tool-policy.js'
 import { contextBankAction } from '../lib/context-bank.js'
 
 const chief = { room: 'eng-squad', bot: 'chief' }
 const index = fs.readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
-const client = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const client = productClient()
 
 test('a room bot cannot send, route, read or configure another room', () => {
   for (const action of ['send', 'route', 'member-add', 'member-config', 'member-prompt', 'task-create', 'tasks']) {

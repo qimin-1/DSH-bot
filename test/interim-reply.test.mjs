@@ -55,7 +55,7 @@ function host(dataDir, script) {
     contextBankDir: path.join(dataDir, 'bank'),
     routinesEnabled: false,
     hookSecret: '',
-    sendTimeoutMs: 5000,
+    sendTimeoutMs: 5000, deliveryStartMs: 60000,
   })
   return { routes, listeners }
 }
@@ -137,11 +137,16 @@ test('the live work row carries the streaming text for a chat bubble', async () 
       template: JSON.stringify({ name: 'ops', bots: [{ name: 'chief', persona: 'Lead.' }] }),
     })
     await post(routes, '/api/teamkit/send', { room: 'ops', bot: 'chief', message: 'hello', detached: true })
-    await new Promise((resolve) => setTimeout(resolve, 120))
-    const res = await routes.get('/api/teamkit/work').fetch(new Request('http://local/api/teamkit/work?room=ops'))
-    const body = await res.json()
-    const row = (body.work || []).find((w) => w.bot === 'chief')
-    assert.ok(row, JSON.stringify(body))
+    // The turn starts on its own schedule; wait for the bubble text instead
+    // of pausing for a fixed time.
+    let row = null
+    for (let i = 0; i < 150 && !(row && row.liveText); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const res = await routes.get('/api/teamkit/work').fetch(new Request('http://local/api/teamkit/work?room=ops'))
+      const body = await res.json()
+      row = (body.work || []).find((w) => w.bot === 'chief')
+    }
+    assert.ok(row && row.liveText, 'the bubble text never arrived')
     assert.equal(row.stage, 'reply')
     assert.equal(row.liveText, 'Hello', 'the bubble shows the current step from its start')
     assert.equal('textRaw' in row, false, 'the raw accumulation stays host-only')

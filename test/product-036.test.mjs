@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
-const client = read('lib/client.js')
+const client = productClient()
 
 test('0.36 top bar keeps only working controls', () => {
   // The room filter input is gone from the header. Search for the conversation

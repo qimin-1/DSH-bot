@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
-const client = read('lib/client.js')
+const client = productClient()
 
 test('0.35.1 compact layouts have a real team tab and view state', () => {
   assert.match(client, /className: 'tk-segBtn tk5-overviewTab'/)

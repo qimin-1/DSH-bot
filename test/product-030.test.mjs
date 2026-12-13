@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 import { botPrompt } from '../lib/index.js'
 import { TEAM_PROTOCOL } from '../lib/protocol.js'
@@ -8,7 +9,7 @@ const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
 test('0.30 ships one-bot and group creation with a settings entry', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /tk-createModes/)
   assert.match(client, /创建单 Bot 房间/)
   assert.match(client, /创建群聊/)

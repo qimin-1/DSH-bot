@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 import { TEAM_PROTOCOL } from '../lib/protocol.js'
 
@@ -7,7 +8,7 @@ const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
 test('0.33 effects that survived 0.41.3 plus the 0.41.4 live presence', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // The in-transcript work card (phases/timeline/miniRing/draft/radar/stamp/
   // confetti) was removed in 0.41.3; these effects remain.
   const effects = [
@@ -30,7 +31,7 @@ test('0.33 effects that survived 0.41.3 plus the 0.41.4 live presence', () => {
 })
 
 test('0.33 motion degrades and does not animate layout boxes', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   const reduceAt = client.lastIndexOf('@media (prefers-reduced-motion: reduce)')
   const reduce = client.slice(reduceAt)
   for (const name of ['tk4-aurora', 'tk4-bootOrb', 'tk4-wave', 'tk4-eq', 'tk-toolSprite', 'tk-flightPath']) {
@@ -51,7 +52,7 @@ test('0.33 live metadata exposes queue and step durations', () => {
 })
 
 test('0.33 client polls live work faster than idle work', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /setInterval\(pull, liveWork \? 300 : 2400\)/)
   assert.match(client, /const activityWave = useMemo/)
   assert.match(client, /function fuzzyScore\(/)

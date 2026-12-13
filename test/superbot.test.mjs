@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -158,11 +159,17 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
   assert.match(index, /async function promptMember\(room, botName, persona, callerAgent\)/)
   // Only the fixed lead can reconfigure or rewrite another member.
   assert.match(index, /function leadCallerError\(room, callerAgent\)/)
-  // A dispatched member's reply AND its failure both wake the coordinator.
-  assert.match(index, /const leadCallback = \(task, text, error\)/)
-  assert.match(index, /\[任务回执\] 成员 /)
-  assert.match(index, /leadCallback\(task, r\.text, null\)/)
-  assert.match(index, /leadCallback\(task, '', error\)/)
+  // A dispatched member's reply AND its failure both wake the coordinator,
+  // once per batch of dispatched work rather than once per arrival.
+  assert.match(index, /const collectReceipt = \(task, text, error\)/)
+  assert.match(index, /const flushReceipts = \(chain\)/)
+  assert.match(index, /collectReceipt\(task, r\.text, null\)/)
+  assert.match(index, /collectReceipt\(task, '', error\)/)
+  // The receipt text is built in the queue policy; the host hands it every
+  // report of one batch.
+  assert.match(read('lib/queue-policy.js'), /\[任务回执\] 成员 /)
+  assert.match(read('lib/queue-policy.js'), /\[并行任务回执\]/)
+  assert.match(index, /message: receiptMessage\(items\)/)
   // Supervisor assignments answer back into the supervisor's own room.
   assert.match(index, /const superCallback = \(task, text, error\)/)
   assert.match(index, /supervisor: true/)
@@ -192,7 +199,7 @@ test('host wiring: member-prompt, completion callbacks and supervisor authorizat
 })
 
 test('panel wiring: supervisor as a room row, isolated notes view and real token usage', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // The supervisor is selected like any room, so the panel needs no overlay
   // exit path and no dedicated send route.
   assert.match(client, /const superRoom = room && room\.super === true/)

@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
 test('0.32 phone room drawer still exists, reached from the top actions', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // The drawer starts closed.
   assert.match(client, /const \[roomDrawer, setRoomDrawer\] = useState\(false\)/)
   // 0.36: the top room strip is gone at phone width, and the old drawer button

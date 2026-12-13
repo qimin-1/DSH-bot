@@ -20,7 +20,10 @@ test('0.37.8 removing a room cancels its queue and settles its chains', () => {
   assert.match(index, /c\.cancelled = true/)
   assert.match(index, /st\.queue\.length = 0/)
   assert.match(index, /fanouts\.delete\(room\.name\)/)
-  assert.match(index, /if \(task\.chain\.cancelled\) \{ settleChain\(task\.chain\); continue \}/)
+  // The drain body became a function, so `continue` is `return`. Assert the
+  // behaviour the line encodes — a cancelled chain settles instead of running —
+  // not one spelling of it (a cancelled turn also waives the report it owed).
+  assert.match(index, /if \(task\.chain\.cancelled\) \{[^}]*settleChain\(task\.chain\); return \}/)
 })
 
 test('0.37.8 timer and listener callbacks cannot kill the host', () => {

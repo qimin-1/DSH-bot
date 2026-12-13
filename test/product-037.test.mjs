@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
-const client = read('lib/client.js')
+const client = productClient()
 const frame = client.slice(client.indexOf('/* ═══════════════════ 0.37 workbench'))
 
 test('0.37 is a three column workbench: rail, chat, diagnostics', () => {

@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
-const client = read('lib/client.js')
+const client = productClient()
 const index = read('lib/index.js')
 const store = read('lib/store.js')
 const analytics = read('lib/analytics.js')

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 import { TEAM_PROTOCOL } from '../lib/protocol.js'
 import { raceAbort } from '../lib/turn-guard.js'
@@ -9,7 +10,7 @@ const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
 test('0.31 keeps the ACP scan results visible and scrollable', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /\.tk-agentFound\{[^}]*flex:none/)
   assert.match(client, /max-height:min\(42vh,360px\)/)
   assert.doesNotMatch(client, /discoveredRows\.slice\(0, 12\)/)
@@ -35,7 +36,7 @@ test('0.31 turns a bot-to-bot send into a deferred handoff', () => {
 })
 
 test('0.31 live progress moved to the header badges after 0.41.3', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // 0.41.3 removed the in-transcript work card entirely: a running turn is now
   // reported by the header status cluster and the member rows, so the card's
   // data-flow rail, ticker, expand toggle and stall text must be gone.
@@ -64,13 +65,13 @@ test('0.31 queue results and quote routing are per-call and abort-aware', () => 
   assert.match(index, /routeTimeoutMs: 45000/)
   assert.match(index, /路由模型解析超时/)
   // Client state after a room switch is guarded against stale responses.
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /selRef\.current !== origin/)
   assert.match(client, /slow response for the previous room/)
 })
 
 test('0.36 keeps the room rail and moves search/version into settings', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // The selected room no longer repeats its title/status/responder block.
   assert.doesNotMatch(client, /tk2-roomHeadMain/)
   assert.doesNotMatch(client, /tk2-roomHead/)

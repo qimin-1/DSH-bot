@@ -1,5 +1,180 @@
 # Changelog
 
+## 0.51.3 — 2026-12-13
+
+A resumed delivery that had already answered was declared lost, and the
+same question went to a fresh child. Live: room `supervisor`, four times —
+a child answered at 15.8 s and was replaced at 20 s, then the identical
+message was sent again.
+
+- **The watchdog and the session listener did not share one object.**
+  `watchTurn` stored a spread copy of the entry while the sender kept the
+  original; the listener set `started` on the copy and `lose()` read the
+  original, which never changed. Every delivery therefore looked "never
+  started" to the watchdog once its window closed. One object is stored now,
+  so the verdict sees what the listener recorded.
+- **Progress counts, not only `turn/start`.** A cold-resumed child can answer
+  without ever publishing a `turn/start` for that turn. `step/start` and
+  `assistant/message`, and `tool/call`, now count as the delivery having
+  started, restricted to events recorded after the delivery went out so a
+  late event from the previous turn cannot make a dead delivery look alive.
+- Tests: `delivery-stall` gains two cases (a child that answers without a
+  `turn/start`; a child that opens a turn but never answers). Both mutations
+  that reintroduce the alias bug or ignore `started` turn a test red. 410/410.
+
+## 0.51.1 — 2026-12-13
+
+Gates 7/8/9 re-proven with live model turns, which exposed and fixed four
+defects; the approval card now exists in the panel.
+
+- **`request-approval` is callable.** The tool's action enum and description
+  never named it, so the handler, the ledger and the route were unreachable
+  from a bot. Both now carry it, with `title`/`detail`/`kind`/`command`/`path`.
+- **A dispatch batch wakes the lead once.** Each dispatched member's reply used
+  to send the lead a receipt of its own; a batch now owes one merged
+  `[并行任务回执]` (`owed` + `receipts`), and an operator-addressed send owes
+  none. Measured: two independent subtasks → one `callback {merged: 2}`; the
+  chief summarised the batch in one turn.
+- **A resumed delivery cannot pin the room.** It waits for the previous turn to
+  end, the watchdog covers the acknowledgement as well as the turn, and the
+  delivery races the host's promise; a replaced child's turn is refused at
+  `llm/stream` before a provider is asked. A live room that stood still for
+  1 h 47 s now finishes its fan-out in 16 s and idles 1.4 s after the last
+  reply.
+- **Settling members no longer start hidden root turns.** A child resumed from
+  disk is materialised on the host's default `parent` route, whose settlement
+  notice wakes the room's root session for a full agent turn (shell tools
+  included, nobody watching: `ops` 39 such turns / 157 tool calls). A resumed
+  member is bound to its room, a model call for a root session is refused, and
+  the tool refuses a root session that would act as the operator.
+- **Approval card.** `approval-requested` renders in place in the transcript
+  (bot, kind, title, command or path, impact and rollback) with 批准 /
+  本会话允许 / 拒绝; the decision folds into the same card; the request lapses
+  with the bot's 10-minute wait; a 待审批 mark counts a room's pending
+  requests in the rail. Both UI builds carry it, and the panel's decision is
+  the `POST /api/teamkit/approval` the bot waits on.
+- **Relay hand-back.** A→B→C→B works: the second turn for the same member is
+  no longer swallowed, and the chief still receives one merged receipt.
+- Tests 408 (from 372): `tool-schema`, `handoff-guard`, `parallel-receipts`,
+  `delivery-stall`, `root-session`, `approval-card`; the concurrency test now
+  measures order rather than wall time.
+
+## 0.51.0 — 2026-12-12
+
+Full audit-and-remediation pass against the production deployment: context purity,
+per-room workspaces, real stop, approval cards, SSE, parallel fan-out, relay
+unlock, routines, multimodal input, and 135 Chinese role summaries.
+372/372 tests, 12 acceptance gates (see `DEPLOY_STATUS.md` for the live run).
+
+The audits found four host bugs that every one of those features depended on:
+a route budget that crashed a send instead of falling back, a resumed child
+that reopened no live row after a failure, a room whose whole queue could hang
+for an hour on one dead child, and a webhook that trusted the Host header over
+the peer address. They are fixed first because a feature on top of them would
+have been untestable.
+
+### Fixed — queue and turn integrity
+
+- **A dead resumed child no longer pins the room.** `sendMessage` into a child
+  whose run is gone was accepted and then never opened a turn; the per-member
+  lock waited out the whole turn budget (an hour by default) and every queued
+  turn behind it. The host now waits `deliveryStartMs` (20 s) for `turn/start`,
+  marks the delivery lost, reports `resume-not-started`, forgets the child and
+  starts a fresh activation. Measured: 598 ms instead of 3,600 s.
+- **Stop settles a resumed turn's waiter.** `/api/teamkit/stop` aborted the
+  child but not the promise the drain loop was awaiting, so the queue reported
+  empty while `running` stayed true and the room accepted nothing new. Stop now
+  settles that waiter too; live retest 20 ms, `active 0 / queue 0 / running
+  false`.
+- **Routines survive an in-flight run.** A run finishing wrote the room's whole
+  routine list back from a stale copy, so a delete or edit made while the turn
+  ran was undone. The bookkeeping now patches the live record by id and writes
+  no speculative `started` status.
+- **`op` and `action` are the same field** on `/api/teamkit/routines`; the
+  panel's `op` sequence used to fall through to "cron 无效".
+- **An event no longer disappears when the same text repeats**: `eventKey`
+  prefers the durable `seq`.
+
+### Fixed — room isolation and context
+
+- 420,594 chars of injected context (390 KB from one long-term memory section
+  alone) became **15,883** by scoping three host plugins away from `teamkit-*`
+  child sessions (id prefix or `session.header.parentSession`) and by not
+  calling `agentTeams.setEnabled`.
+- Every room root runs in its own `<dataDir>/workspaces/<room>` with
+  `artifacts/`, `uploads/` and `notes/`; the `[WORKSPACE]` prompt block names it.
+  A pinned operator path is never deleted with the room.
+- Real provider usage replaces the estimate: `inputTokens + cache*` from the
+  assistant message, measured 157,541 where the estimate reported a few
+  thousand. `recordTurn` marks which turns were measured.
+- A background model digest with a deterministic head/tail fallback keeps a
+  bot's own memory bounded (`memory-digest.js`).
+
+### Added — control
+
+- **Stop**: `POST /api/teamkit/stop` with a room and optional bot aborts the
+  running turn, drops its queue (per bot or the whole room) and cancels the
+  chain; per-member stop leaves the other members alone.
+- **Approval ledger** (`approvals.js`): a durable request/decision store with a
+  TTL, a session-wide allow, and an auto-approve fast path for read-only work
+  inside the workspace (`path.resolve` containment; `.dsh` excluded; shell risk
+  words refused). ACP gains a third permission policy, `ask`.
+- **SSE** `GET /api/teamkit/stream`: work rows, events and heartbeats over
+  `text/event-stream` with `x-accel-buffering: no`. The panel opens one stream
+  per room and keeps the poll only as a fallback; measured Network shows the
+  stream and no `/work` polling.
+- **Workspace file API**: `workspace/files` and `workspace/file` list and read
+  inside the room's own tree (403 before any fs access for an out-of-tree path,
+  realpath containment after; 512 KB cap, NUL-byte binary detection, kinds
+  markdown/html/json/text/binary).
+
+### Added — scheduling
+
+- **Cross-member parallel fan-out**: one lock per member plus `maxConcurrency`
+  (4) instead of one serial room queue. A broadcast to four independent members
+  went from 777 ms to 269 ms with a measured peak of 4; two messages for the
+  SAME member stay serialized, and an ordered broadcast or a relay stays
+  strictly serial by construction.
+- **Relay is unlocked**: a defect can be handed back to the engineer that spoke
+  first, and a member that hands work on no longer also wakes the chief in that
+  turn (the relay is decided before the callback).
+- **Routines**: full CRUD with `add/update/toggle/delete/run-now`, a `run-now`
+  that fires through the same path as the timer, a team-sized default budget
+  (`maxTurns` 8, was hardcoded 1), and standalone bots covered by
+  `listAllRunnable`.
+
+### Added — input and presentation
+
+- **Multimodal input**: `Ctrl+V` pastes a screenshot, a dropped or picked file
+  attaches, and either becomes base64 bytes saved under the room's `uploads/`.
+  An image also becomes a durable `image` content block when the deployment has
+  an attachment store — verified live: the child session carried
+  `attachmentId: sha256:11c464f0…`, `width 64`, `height 64`, `bytes 7831`, and
+  the provider answered "Model does not support image input" for a text-only
+  model, which is the truthful end of that path. A refused image emits
+  `attachment-failed` instead of silently sending text.
+- **`@file` completion**: the `@` popup lists workspace files next to members;
+  picking one inserts `@artifacts/x.md`.
+- **Send key is a preference** (`enter` / `mod`), persisted server-side, and the
+  composer hint is generated from the same value so the label cannot contradict
+  the handler. The shortcuts sheet follows it.
+- **135 Chinese role summaries**, one per built-in role, 12–40 characters,
+  naming the duty and the deliverable. A member imported before this release is
+  migrated on load when its stored line is the old `label · category`
+  placeholder; an operator's own wording is kept, and a genuinely custom role
+  still shows no catalog summary.
+- **Artifact pills and the workspace sheet**: a local link in a reply
+  (`./artifacts/x.md`) renders as a pill, not a `file://` link; clicking it
+  opens the room's artifact sheet, which lists the tree and previews Markdown,
+  HTML (sandboxed iframe), JSON, plain text, or a binary notice, with download.
+
+### Changed
+
+- Room deletion reports what it reclaimed (`memoryRemoved`, `notesRemoved`,
+  `workspaceRemoved`, `sessionId`) in the response as well as the event.
+- `[ATTACHMENTS]` names every file attached to the turn, so a text-only route
+  can open it by path instead of guessing.
+
 ## 0.50.1 — 2026-12-06
 
 Muse-style token streaming in the room. 314/314 tests.

@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = (name) => fs.readFileSync(new URL(name, root), 'utf8')
 
 test('0.41.4 opens every room on the newest message without smooth-scroll races', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // A room open is an instant jump, not a smooth scroll through old history.
   assert.match(client, /function snapConvoToLatest\(el\)/)
   assert.match(client, /el\.scrollTo\(\{ top: el\.scrollHeight, behavior: 'instant' \}\)/)
@@ -27,7 +28,7 @@ test('0.41.4 opens every room on the newest message without smooth-scroll races'
 })
 
 test('0.41.4 shows target members immediately and only streams real work fields', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // Global targets are known before the HTTP request; a route placeholder is
   // replaced by the response's real target list without resetting the send id.
   assert.match(client, /const initialTargets = global/)
@@ -49,7 +50,7 @@ test('0.41.4 shows target members immediately and only streams real work fields'
 })
 
 test('0.41.4 flies a curved plane from the actual sender to each actual target', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   const index = read('lib/index.js')
   // One flight per pending target; active work adds relay targets even after
   // the original pending object has been replaced.
@@ -82,7 +83,7 @@ test('0.41.4 flies a curved plane from the actual sender to each actual target',
 })
 
 test('0.41.4 keeps global presence until every target reaches a terminal state', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /const terminal = new Set\(\)/)
   assert.match(client, /pending\.targets\.filter\(\(name\) => name && name !== '__route__'\)/)
   assert.match(client, /names\.every\(\(name\) => terminal\.has\(String\(name\)\)\)/)

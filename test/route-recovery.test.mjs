@@ -90,7 +90,7 @@ function host(dataDir, calls, catalog, options = {}) {
     contextBankDir: path.join(dataDir, 'bank'),
     routinesEnabled: false,
     hookSecret: '',
-    sendTimeoutMs: 5000,
+    sendTimeoutMs: 5000, deliveryStartMs: 60000,
     ...(options.routeTimeoutMs ? { routeTimeoutMs: options.routeTimeoutMs } : {}),
   })
   return { routes }

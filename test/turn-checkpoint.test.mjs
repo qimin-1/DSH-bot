@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient } from './_client-build.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -75,11 +76,11 @@ test('native timeout paths pause instead of forgetting the child', () => {
   assert.match(index, /emit\('send-paused'/)
   assert.match(index, /path: '\/api\/teamkit\/resume'/)
   assert.match(index, /continuationPrompt\(pending\)/)
-  assert.match(index, /sendTimeoutMs: cfg\.sendTimeoutMs/)
+  assert.match(index, /sendTimeoutMs: DEFAULT_TURN_TIMEOUT_MS/)
 })
 
 test('the panel exposes resume and no live-work surface of its own', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /API \+ '\/resume'/)
   assert.match(client, /bot\.pendingTurn/)
   // 0.41.2 removed the full-screen overlay; 0.41.3 removed the in-transcript

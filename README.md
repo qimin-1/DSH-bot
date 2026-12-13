@@ -15,8 +15,10 @@ binding is opt-in per bot. Each bot carries its own context budget, output ceili
 depth (defaults: 1,000,000 / 110,000 / medium).
 
 **Streaming live feedback (0.49.2), negotiated effort (0.49.3), route recovery
-(0.49.4), loop/overflow hardening (0.49.5), interim room lines (0.50.0) and
-Muse-style token streaming (0.50.1).** A working bot's current step now fills a
+(0.49.4), loop/overflow hardening (0.49.5), interim room lines (0.50.0),
+Muse-style token streaming (0.50.1), the approval card (0.51.1) and a
+resume-delivery watchdog that now reads the entry it actually recorded (0.51.3).** A working
+bot's current step now fills a
 live chat bubble while the model writes, the first settled text is published to
 the room immediately — throttled, capped and de-duplicated — and a fresh turn
 settles once instead of twice. A provider
@@ -345,6 +347,32 @@ DSH already ships the team substrate: `ctx.agentTeams` (durable shared task boar
 `ctx.subagents` (named in-process children), and the agent-preset registry. This plugin
 is a thin kit on top:
 
+- **A private workspace per room** — every room's root session runs in
+  `<dataDir>/workspaces/<room>` with `artifacts/`, `uploads/` and `notes/`, and the
+  prompt names that directory. A deliverable a bot writes is inside the room it was
+  asked in, never in the host's source checkout. `workspace/file` and
+  `workspace/files` read inside that tree only (403 before any filesystem access for
+  an escaping path); the panel renders a bot's `./artifacts/x.md` link as a pill that
+  opens the artifact sheet (Markdown, sandboxed HTML, JSON, text, binary notice,
+  download).
+- **Stop and approvals** — `POST /api/teamkit/stop` aborts a running turn and drops
+  its queue (one member or the whole room). A bot that wants to do something risky
+  calls `request-approval`; the request appears in the transcript at that point
+  — who asked, what kind, the exact command or path, the impact and the rollback —
+  with 批准 / 本会话允许 / 拒绝, and the same turn continues or stops. The rail
+  marks a room with 待审批 while it waits. Read-only inspection inside the room's
+  own workspace needs no card. ACP gains an `ask` policy that routes into the same
+  ledger.
+- **SSE instead of polling** — `GET /api/teamkit/stream` pushes work rows and events
+  with heartbeats; the panel keeps the poll only as a reconnect fallback.
+- **Parallel members** — independent recipients of one message run concurrently
+  (bounded by `maxConcurrency`, one lock per member), while a relay, a receipt and an
+  ordered broadcast stay strictly serial because each must see the previous turn.
+- **Multimodal input** — paste a screenshot or drop a file; it is saved under the
+  room's `uploads/` and, when the deployment has an attachment store, an image is also
+  sent as a durable image block. `@` completes both members and workspace files. The
+  send key is `Enter` or `Ctrl/Cmd+Enter`, chosen in settings, and the hint is derived
+  from that same value.
 - **Team templates** — Markdown with YAML frontmatter (or JSON) describing a room, its
   bots (name / persona / model), a lead, cron routines and playbooks. Import validates
   and stores the room; a template never carries credentials or operator addresses.
@@ -708,6 +736,7 @@ capability, and every call is authorized against atlas's live child session. The
 supervisor's own completion gate never treats dispatch as completion or a chief's report
 as independent verification.
 
+
 `/api/teamkit/rooms` keeps its historical contract (user rooms only). The panel passes
 `?includeSuper=1` to append the reserved row; a composer target of 全局 sends
 `{all:true}` so every member of the room receives the message and answers, while an
@@ -735,13 +764,24 @@ bridge for shell-only agents; it is not a second store.
 `POST /api/teamkit/room`, `POST /api/teamkit/bot`, `POST /api/teamkit/acp/test`,
 `POST /api/teamkit/member`, `POST /api/teamkit/prompt`, `GET /api/teamkit/memory`,
 `GET|POST /api/teamkit/basic-info`, `GET|POST /api/teamkit/archive`,
-`POST /api/teamkit/send`, `POST /api/teamkit/remove`, `GET /api/teamkit/events`,
+`POST /api/teamkit/send`, `POST /api/teamkit/stop`, `POST /api/teamkit/remove`,
+`GET /api/teamkit/events`, `GET /api/teamkit/stream?room=`,
+`GET /api/teamkit/approvals`, `POST /api/teamkit/approval`,
+`GET /api/teamkit/workspace/files?room=`, `GET /api/teamkit/workspace/file?room=&path=`,
 `GET /api/teamkit/export?format=md|json|html`, `GET /api/teamkit/metrics`,
-`GET /api/teamkit/routines`, `GET /api/teamkit/health`,
+`GET|POST /api/teamkit/routines`, `GET /api/teamkit/health`,
 `GET /api/teamkit/search?room=&q=`, `GET|POST /api/teamkit/pin`,
 `GET /api/teamkit/tasks`, `POST /api/teamkit/task`,
 `POST /api/teamkit/task/update`, `GET|POST /api/context-bank`, and the optional
 loopback hook. All routes sit behind the host's session auth.
+
+`/stream` is a `text/event-stream` of `hello`, `work`, `event` and `heartbeat`
+frames with `x-accel-buffering: no`; `/stop` takes `{ room, bot? }` and aborts the
+running turn plus (per bot, or for the room) its queued work; `/approvals` lists the
+ledger and `/approval` takes `{ room, id, decision }` where decision is
+`approve|deny|allow-session`. `/workspace/file` answers 403 for a path outside the
+room's tree before touching the filesystem, and `/routines` accepts `op` as a synonym
+for `action` (`add|update|toggle|delete|run-now`).
 
 `/events` takes `room` and `limit`; adding `offset` pages backwards from the newest
 record and returns `{events, total, hasMore, start}`. The default page is 50 and the

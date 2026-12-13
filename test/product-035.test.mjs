@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { productClient, productClientPath } from './_client-build.mjs'
 import fs from 'node:fs'
 import { insertQueuedTask } from '../lib/queue-policy.js'
 import { TEAM_PROTOCOL } from '../lib/protocol.js'
@@ -24,13 +25,13 @@ test('0.35 direct work preempts pending relay without breaking either FIFO', () 
 
 test('0.35 queue priority is wired to the real room queue', () => {
   const index = read('lib/index.js')
-  assert.match(index, /import \{ insertQueuedTask \} from '\.\/queue-policy\.js'/)
+  assert.match(index, /import \{[^}]*\binsertQueuedTask\b[^}]*\} from '\.\/queue-policy\.js'/)
   assert.match(index, /insertQueuedTask\(st\.queue, task\)/)
   assert.doesNotMatch(index, /st\.queue\.push\(task\)/)
 })
 
 test('0.37 workbench header uses real room and work state', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // 0.37 removed the decorative command deck; the same live state now drives
   // the header status cluster and the global live rail. 0.41.3 removed the
   // in-transcript work card, so the header is the only live surface.
@@ -45,7 +46,7 @@ test('0.37 workbench header uses real room and work state', () => {
 })
 
 test('0.35 keeps its motion implementations and reduced-motion coverage', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   // 0.41.3 removed the work-card-only keyframes; 0.41.4 replaced the old wait
   // card with the in-row presence, so its waitEclipse is gone as well.
   const effects = [
@@ -65,7 +66,7 @@ test('0.35 keeps its motion implementations and reduced-motion coverage', () => 
 })
 
 test('0.35 focus mode is a persistent, keyboard-accessible view', () => {
-  const client = read('lib/client.js')
+  const client = productClient()
   assert.match(client, /function toggleZenMode\(\)/)
   assert.match(client, /localStorage\.getItem\('teamkit:zenMode'\)/)
   assert.match(client, /localStorage\.setItem\('teamkit:zenMode', next \? '1' : '0'\)/)

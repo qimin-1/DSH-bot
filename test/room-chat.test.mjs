@@ -63,7 +63,12 @@ test('reply policy mirrors the reference room modes', () => {
 
 test('relay is depth bounded, no self-loop and no @everyone stampede', () => {
   assert.deepEqual(relayTargets('@QA please verify', bots, 'sre', new Set(), 1, 4), ['qa'])
-  assert.deepEqual(relayTargets('@QA please verify', bots, 'sre', new Set(['qa']), 1, 4), [])
+  // A bot that already spoke may be mentioned again: a QA defect has to be
+  // handable back to the engineer, and a member has to be able to report to
+  // the chief. Only self-mention and a repeat inside one reply are dropped;
+  // hop/maxTurns/stagnation bound the loop.
+  assert.deepEqual(relayTargets('@QA please verify', bots, 'sre', new Set(['qa']), 1, 4), ['qa'])
+  assert.deepEqual(relayTargets('@QA @QA again', bots, 'sre', new Set(), 1, 4), ['qa'])
   assert.deepEqual(relayTargets('@sre please verify', bots, 'sre', new Set(), 1, 4), [])
   assert.deepEqual(relayTargets('@everyone please verify', bots, 'sre', new Set(), 1, 4), [])
   assert.deepEqual(relayTargets('@QA please verify', bots, 'sre', new Set(), 4, 4), [])
