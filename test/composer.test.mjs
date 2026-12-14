@@ -42,7 +42,9 @@ test('the panel sends attachments with the turn and clears them only on success'
   const src = client()
   assert.match(src, /attachments: staged\.map\(\(a\) => \(\{ name: a\.name, mediaType: a\.mediaType, data: a\.data \}\)\)/)
   // The clear happens after the ok check, so a failed send keeps the files.
-  const clearAt = src.indexOf('if (staged.length) setAttachments([])')
+  // Files added during this request must survive its completion.
+  const clearAt = src.indexOf('if (staged.length) setAttachments(cur=>cur.filter(a=>!staged.some(s=>s.id===a.id)))')
+  assert.match(src, /const staged = fromComposer \? attachments\.slice\(\) : \[\]/)
   const okAt = src.indexOf("if (!r.ok) { setErr(r.error || '发送失败')")
   assert.ok(okAt > 0 && clearAt > okAt, 'attachments must clear only after the request succeeded')
 })

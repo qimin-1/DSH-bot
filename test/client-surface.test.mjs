@@ -59,8 +59,9 @@ test('live text streams continuously and the transcript lands when the turn ends
   assert.match(client, /function LiveText/)
   assert.match(client, /queueRef\.current/)
   assert.match(client, /tk-streamCaret/)
-  // Fast work cadence plus an immediate transcript pull at turn end.
-  assert.match(client, /liveWork \? 300 : 2400/)
+  // Stream first, a bounded fallback for active, queued and idle rooms, plus a final pull.
+  assert.match(client, /liveWork \? 950 : pending \? 1800 : 7000/)
+  assert.match(client, /if \(streamOkRef\.current\) return/)
   assert.match(client, /\(pending \|\| liveWork\) \? 1500 : POLL_MS/)
   assert.match(client, /prevLiveRef/)
 })

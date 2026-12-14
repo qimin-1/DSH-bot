@@ -1,4 +1,40 @@
+## 0.53.1 · 2026-12-14
+
+- 合并运行状态条，将成员过程放入可展开区域，解决多人并行状态重叠。读取已有房间的任务板时不再反复写入更新时间。
+
+## 0.53.0 · 2026-12-14
+
+- 新增可选并行会审、成员状态与主 Bot 汇总，修正接力和工单完成时机。
+- 重做会话入口、协作概览、主题、手机操作和任务板，修复草稿、附件与引用跨房间问题。
+- 改进中断恢复、日志分页、写入失败恢复、记忆摘要和定时任务去重。详见 [使用说明](docs/0.53.1.md)。
+
 # Changelog
+
+## 0.52.3 — 2026-12-14
+
+- Replace round avatars with eight animated silhouettes and a separate mark for the coordinator. Avoid repeated shapes for the first eight members in each room.
+- Add translucent navigation, blue controls and softer surfaces with light, dark and reduced-motion support.
+
+## 0.52.2 — 2026-12-14
+
+- Animated abstract avatars use a stable member key, shift pace during live work and respect reduced motion.
+- Neutral conversation and sidebar colors, borderless replies, compact room icons and a new orbital welcome graphic.
+- All visuals render locally, without remote fonts, videos or image services.
+
+## 0.52.1 — 2026-12-14
+
+- Redesigned the conversation list, message layout, composer and welcome screen for light and dark themes.
+- Separated team overview from chat and added compact navigation and touch message actions for narrow screens.
+- Kept room data, member settings, routing and the existing API unchanged.
+
+## 0.52.0 — 2026-12-14
+
+- A new desktop and narrow-screen layout, night theme, live controls for each member, and an activity drawer.
+- Reply targets the original member unless the user explicitly selects someone else, mentions a member, or chooses quote-only. Follow-ups keep a conversation topic ID.
+- Independent members keep running while another is stopped. Queued cancellations now settle their request. A redirect checks that the original turn still exists before cancelling it.
+- Short-lived duplicate request suppression, persisted reactions, manually scoped reference notes, and reusable drafts.
+- Routine editor with time offsets, preview, manual execution, overlap protection, and stable selection by ID. Long prompts survive round trips.
+- New route, concurrency, scheduling and isolation tests. The browser panel is served from lib/client.js.
 
 ## 0.51.3 — 2026-12-13
 
@@ -61,7 +97,7 @@ defects; the approval card now exists in the panel.
 
 ## 0.51.0 — 2026-12-12
 
-Full audit-and-remediation pass against the production deployment: context purity,
+Full audit-and-remediation pass against the x79 deployment: context purity,
 per-room workspaces, real stop, approval cards, SSE, parallel fan-out, relay
 unlock, routines, multimodal input, and 135 Chinese role summaries.
 372/372 tests, 12 acceptance gates (see `DEPLOY_STATUS.md` for the live run).

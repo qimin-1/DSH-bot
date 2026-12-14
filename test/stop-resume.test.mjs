@@ -21,6 +21,7 @@ function host(dataDir) {
   const fire = (name, ...args) => { for (const fn of listeners.get(name) || []) fn(...args) }
   const rootAgent = { session: { id: 'root-session' }, options: { provider: 'vendor', model: 'm' } }
   let childN = 0
+  let resumes = 0
   const ctx = {
     effect(fn) { fn() },
     on(name, fn) {
@@ -49,8 +50,15 @@ function host(dataDir) {
               }),
             }
           },
-          // The resume path accepts the message and nothing happens.
-          async sendMessage() { return { ok: true } },
+          // The second turn accepts the message but never answers. A third
+          // turn must actually reach the same child with a fresh signal.
+          async sendMessage(agent, childId, content, options) {
+            if (++resumes === 2 && !options.signal.aborted) {
+              fire('session/event', { id: childId }, { type: 'assistant/message', data: { message: { text: 'third answer' } } })
+              fire('agent/turn-stopping', { agent: { session: { id: childId } } })
+            }
+            return { ok: true }
+          },
         }
       }
       return undefined
@@ -95,6 +103,10 @@ test('stop settles a resumed turn that never answers, so the room is free again'
     await settle(800)
     const third = await post(routes, '/api/teamkit/send', { room: 'ops', message: 'three', bot: 'chief' })
     assert.equal(third.body.ok, true, JSON.stringify(third.body))
+    assert.deepEqual(third.body.results.map((item) => item.text), ['third answer'])
+    const log = await get(routes, '/api/teamkit/events?room=ops&limit=60')
+    assert.equal(log.body.events.filter((e) => e.kind === 'turn-stopped').length, 1)
+    assert.equal(log.body.events.filter((e) => e.kind === 'send-paused').length, 0)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

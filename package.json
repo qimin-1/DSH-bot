@@ -1,6 +1,6 @@
 {
   "name": "dsh-teamkit",
-  "version": "0.51.3",
+  "version": "0.54.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -22,13 +22,16 @@
     "LICENSE",
     "README.md",
     "CHANGELOG.md",
-    "package.json"
+    "package.json",
+    "ui/**"
   ],
   "bin": {
     "dsh-context-bank": "./bin/context-bank.mjs"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "build:ui": "node ui/build.mjs",
+    "check:ui": "node ui/build.mjs --check"
   },
   "engines": {
     "dsh": ">=0.2.3-alpha.2 <0.3.0"

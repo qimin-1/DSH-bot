@@ -19,6 +19,12 @@ function host(dataDir, onTurn, tasks = []) {
   }
   const rootAgent = { session: { id: 'root-session' }, options: { provider: 'test', model: 'mock' } }
   const ctx = {
+    // Exercise the real one-shot approval route for intentional legacy
+    // assignments. Dedicated isolation tests cover refusal and expiry.
+    emit(name,event){
+      if(event.kind==='approval-requested'&&event.detail.kind==='project-once')
+        queueMicrotask(()=>call(routes.get('/api/teamkit/approval'),{id:event.detail.id,decision:'approve'}))
+    },
     effect(fn) { fn() },
     on(name, fn) {
       const list = listeners.get(name) || []
