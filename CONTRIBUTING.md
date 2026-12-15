@@ -1,6 +1,6 @@
-# Contributing to Bot (dsh-teamkit)
+# Contributing to dsh-Bot (dsh-teamkit)
 
-Bot is a DeepSeek Harness plugin: a room-based team interface over DSH's native
+dsh-Bot is a DeepSeek Harness plugin: a room-based team interface over DSH's native
 Agent Teams. This document covers how to build on it and how to change it. The
 product surface (rooms, bots, templates, tools, routes) is documented in
 `README.md`; read that first if you have not.

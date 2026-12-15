@@ -1,6 +1,6 @@
 # Architecture
 
-Bot is a room-based team interface layered over DeepSeek Harness native Agent
+dsh-Bot is a room-based team interface layered over DeepSeek Harness native Agent
 Teams. This document explains the shape of the plugin: how it plugs into DSH,
 what the two halves do, and where a change belongs. The user-facing surface is in
 `README.md`.
@@ -76,7 +76,7 @@ because of a specific production symptom:
    through an idle review into permanent memory.
 2. **External agents are separate programs.** An ACP agent or a CLI runs with the
    host service user's permissions. Pairing is opt-in per bot, and the external
-   program must be installed and authenticated outside Bot.
+   program must be installed and authenticated outside dsh-Bot.
 
 `untrusted.js`, `secret-mask.js` and `tool-policy.js` are the modules that hold
 these boundaries.

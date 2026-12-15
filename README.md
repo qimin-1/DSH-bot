@@ -1,12 +1,12 @@
-# Bot (dsh-teamkit)
+# dsh-Bot
 
 [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md)
 
 > Repository: `qimin-1/DSH-bot` on GitHub. The package/plugin id stays
 > `dsh-teamkit` so existing installs, room data and API routes keep working;
-> only the product name is Bot.
+> only the product name is dsh-Bot.
 
-Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
+dsh-Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
 Every bot is an **in-process DSH subagent** (subagent provider `spawn`) by default. Any
 bot can instead be paired with an **external ACP agent** (Hermes Agent, a ZCode ACP
 bridge, Deep Agents, or any command that speaks ACP over stdio) or with a **local CLI**

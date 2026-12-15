@@ -55,8 +55,8 @@
       "schemaVersion": 1,
       "category": "ui",
       "displayName": {
-        "en": "Bots",
-        "zh-CN": "Bot"
+        "en": "dsh-Bot",
+        "zh-CN": "dsh-Bot"
       },
       "summary": {
         "en": "Installable team playbooks and rooms over native Agent Teams; bots are native DSH subagents, per-bot ACP agents, or local CLI agents.",

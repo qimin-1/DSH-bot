@@ -17,11 +17,11 @@ test('touch/tablet density is wired to capability, not only viewport width', () 
   assert.match(client, /\.tk-context \.tk-card\{padding:9px 10px/)
 })
 
-test('visible product name is Bot, not the old team-room label', () => {
+test('visible product name is dsh-Bot, not the old team-room label', () => {
   assert.doesNotMatch(client, /团队房间/)
   assert.doesNotMatch(client, /TEAM ROOMS/)
-  assert.match(client, /className: 'tk-railTitle' \}, 'Bot'\)/)
-  assert.match(client, /'Bot'/)
+  assert.match(client, /className: 'tk-railTitle' \}, 'dsh-Bot'\)/)
+  assert.match(client, /'dsh-Bot'/)
   assert.match(client, /'团队协作'/)
 })
 

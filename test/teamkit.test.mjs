@@ -528,7 +528,7 @@ test('transcript export quotes user text and keeps route decisions', () => {
   ]
   const md = transcriptMarkdown(room, events, when)
   assert.equal(stamp(when), '2026-11-29 17:05')
-  assert.match(md, /^# ops-room · Bot 对话/m)
+  assert.match(md, /^# ops-room · dsh-Bot 对话/m)
   assert.match(md, /> line one\n> line two/)
   assert.match(md, /> # 这不是标题/)
   assert.match(md, /> 引用 值班协调：先看日志/)
