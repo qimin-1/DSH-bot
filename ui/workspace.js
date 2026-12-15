@@ -39,7 +39,7 @@ function reviewEligible(room){
 }
 function Welcome({room, onStart, teamCount}) {
   const type=room.super?'super':room.standalone?'solo':'team'
-  const hint=room.super?('总 Bot 会按任务选择合适的专家或组建新团队。已有专项请进入原房间继续。')
+  const hint=room.super?('同一个项目，交给原来的 Bot 接着做。任务进行中也可以随时补充要求。')
     :room.standalone?'在这里与 '+(room.bots[0]?.label||room.title||room.name)+' 一对一交流。'
     :room.bots.length+' 位成员在这里协作。输入 @ 可以指定成员。'
   return h('section',{className:'ws-intro'},
@@ -118,82 +118,48 @@ function WorkRail({room,active,work,updated,now,tasks,select,inspect,board,log,r
       h('button',{type:'button',onClick:log},lineIcon('history',17),'查看协作记录')))
 }
 
-// Nine small vector companions. SVG parts move independently, with no
-// network access, timers, canvas, or downloads. Each room has a stable cast.
-const botPaint=[
-  ['#ffe6cb','#ff9259','#be573f','#522e30','#ffdd9d'],
-  ['#d4f1ff','#72bbfb','#3c69ba','#192f53','#8eeeff'],
-  ['#f2ddff','#bf91ff','#794cbe','#362453','#f2c4ff'],
-  ['#fff2af','#f4c044','#c87a20','#4c352c','#ffeb94'],
-  ['#c4f9ef','#50cfb9','#258d8e','#163d43','#92ffdf'],
-  ['#ffe3ee','#f793b9','#c55780','#4e263e','#ffd1dd'],
-  ['#e4e9fb','#a6b9d9','#596f96','#212d45','#c2e4ff'],
-  ['#edffca','#aada74','#5e9852','#23443c','#caffb6'],
-  ['#f0fffb','#adf6e7','#459f99','#103934','#85ffe0'],
-]
-const Companion=React.memo(function Companion({kind,phase}){
-  const [light,mid,shade,face,glow]=botPaint[kind]||botPaint[0]
-  const crown=kind===8
-  const p=(d,fill,attr={})=>h('path',{d,fill,...attr})
-  const c=(cx,cy,r,fill,attr={})=>h('circle',{cx,cy,r,fill,...attr})
-  const g=(className,...children)=>h('g',{className},...children)
-  const line=(d,stroke,width=2.5)=>p(d,'none',{stroke,strokeWidth:width,strokeLinecap:'round',strokeLinejoin:'round'})
-  const ear=kind===0||kind===5
-    ?h('g',null,p('M10 28 9 9Q9 5 13 7L28 18 53 7Q56 6 55 10L54 30Z',shade),p('M14 20 13 12 24 18M40 18 51 12 50 21',light))
-    :kind===1||kind===6?h('g',null,c(14,17,9,shade),c(50,17,9,shade),c(14,17,5,mid),c(50,17,5,mid))
-    :kind===2?h('g',null,p('M18 23C7 3 21-5 25 9L28 18M37 20C36-2 51-3 46 13L44 22',mid),line('M20 10 22 16M42 8 40 15',light,3))
-    :kind===7?h('g',null,p('M32 20C28 4 14 7 13 6Q15 21 32 20M31 18C33 5 41 1 51 4Q47 19 31 18',shade),line('M32 18 42 10',mid))
-    :crown?h('g',null,p('m19 18-3-12 10 5 6-9 6 9 10-5-3 13Z','#ffba4e'),p('m20 15 12-9 12 9Z','#ffe198'),c(32,11,2.1,'#fff8ce'))
-    :h('g',null,line('M32 19V10',shade,3.5),c(32,8,5,mid),c(31,7,2,light))
-  const smile=[0,2,5,7].includes(kind)
-  return h('svg',{className:'prism ws-pet',viewBox:'0 0 64 64',focusable:false,'aria-hidden':true,
-    'data-kind':kind,style:{'--phase':(-phase)+'s','--pace':(2.4+kind*.085)+'s'}},
-    h('ellipse',{className:'pet-shade',cx:32,cy:59,rx:17,ry:3,fill:shade,opacity:.23}),
-    g('pet-head',g('pet-ear',ear),
-      p('M7 36Q7 15 30 15H35Q57 15 57 36L56 43Q55 56 34 56H29Q8 56 7 40Z',shade),
-      p('M7 33Q8 14 30 14H35Q56 14 57 34V38Q56 52 35 52H29Q8 52 7 38Z',mid),
-      p('M9 29Q11 14 32 14Q49 14 54 25Q44 20 29 22Q13 22 9 29',light),
-      kind===4||crown||kind===3?h('g',null,h('rect',{x:3,y:29,width:8,height:16,rx:4,fill:shade}),
-        h('rect',{x:53,y:29,width:8,height:16,rx:4,fill:shade}),line('M6 34v5M58 34v5',light,2.2)):null,
-      p('M12 35Q12 23 30 23H34Q52 23 52 35V37Q52 49 34 49H30Q12 49 12 37Z',face),
-      p('M15 32Q18 24 32 25Q46 25 49 31Q33 27 15 32','#ffffff',{opacity:.1}),
-      g('pet-look',g('pet-eyes',
-        h('rect',{x:20,y:30,width:6.6,height:10,rx:3.3,fill:glow}),
-        h('rect',{x:37.4,y:30,width:6.6,height:10,rx:3.3,fill:glow}),
-        c(22.5,32.6,1.65,'white'),c(40,32.6,1.65,'white')),
-        line(smile?'M29 41q3 4 6 0':'M29.5 42q2.5 1.8 5 0',glow,1.8)),
-      h('g',{opacity:.85},line('M17 40h2M45 40h2',mid,2.2)),
-      g('pet-pulse',c(27,54,2,light),c(32,54,2,light),c(37,54,2,light))))
-})
-
-const dispatchLabels={auto:'智能派工',solo:'新建独立 Bot',team:'新建协作团队',chat:'只和总 Bot 聊'}
+const dispatchLabels={auto:'智能派工',chat:'仅对话'}
 function DispatchChoice({value,onChange,disabled}){
-  return h('label',{className:'ws-choice',title:'新任务单独处理，已有专项需进入原房间继续'},
-    lineIcon(value==='team'?'side':'conversation',15),
+  return h('label',{className:'ws-choice',title:'同项目沿用原成员，独立项目另开'},
+    lineIcon('conversation',15),
     h('select',{'aria-label':'总 Bot 派工方式',value,onChange:e=>onChange(e.target.value),disabled},
       Object.entries(dispatchLabels).map(([key,label])=>h('option',{key,value:key},label))),
     h('span',{'aria-hidden':true},'⌄'))
 }
 
-function AssignmentCard({job,onOpen,onStop}){
+function ExecutionChoice({room,disabled,onChange}){
+  const external=room.bots?.some(b=>b.agent&&b.agent!=='native')
+  const value=room.execution||'auto'
+  const tip=external?'外部代理权限由其运行器控制':room.super?'控制下次派工。自动时由总 Bot 决定，房间沙箱限制优先。':'下个任务生效。完全权限允许访问工作区外的文件和网络。'
+  return h('label',{className:'ws-choice ws-permission','data-level':value,title:tip},
+    h('select',{'aria-label':'Bot 执行权限',disabled:disabled||external,value,onChange:e=>onChange(e.target.value)},
+      h('option',{value:'auto'},external?'外部权限':room.super?'自动权限':room.botDefault==='full'?'自动 · 完全':'自动 · 沙箱'),
+      h('option',{value:'sandbox'},'沙箱'),h('option',{value:'full'},'完全权限')),
+    h('span',{'aria-hidden':true},'⌄'))
+}
+
+function AssignmentCard({job,onOpen,onStop,onAmend,onResume}){
   const [busy,setBusy]=useState(false)
-  const live=['running','summarizing','waiting'].includes(job.status)
-  const caption=({running:'执行中',waiting:'等待审批',summarizing:'主 Bot 正在汇总',returned:'已返回',partial:'部分返回',
+  const live=['running','summarizing','reporting','waiting'].includes(job.status)
+  const caption=({running:'执行中',waiting:'等待审批',summarizing:'主 Bot 正在汇总',reporting:'总 Bot 正在写汇报',returned:'已返回',partial:'部分返回',
     failed:'未完成',interrupted:'等待核对',cancelled:'已停止'})[job.status]||'等待核对'
   return h('section',{className:'ws-job','data-state':job.status,'aria-label':'派工记录'},
     h('div',{className:'ws-jobTop'},
-      h('span',{className:'ws-avatar','data-working':live},orb(job.roles?.[0]?.name||job.target)),
+      h('span',{className:'ws-avatar','data-working':live},orb(job.roles?.[0]?.name||job.target,null,job.roomId)),
       h('div',{className:'ws-jobText'},h('strong',null,job.title||job.target),
-        h('div',null,(job.kind==='solo'?'独立 Bot':'协作团队')+' · 独立上下文')),
+        h('div',null,[job.kind==='solo'?'独立 Bot':'协作团队',job.reused?'沿用原项目':null,job.execution?(job.execution==='full'?'完全权限':'沙箱'):null,job.revision?'已补充 '+job.revision+' 次':null].filter(Boolean).join(' · '))),
       h('span',{className:'ws-jobStatus',role:'status'},h('i'),caption)),
     job.members?.length>1?h('div',{className:'ws-jobPeople'},job.members.map((b,i)=>h('span',{key:b+i},i===job.members.length-1?'→ '+b:b))):null,
     job.roles?.length?h('details',{className:'ws-rolePlan'},
       h('summary',null,'查看分工与身份提示词'),
+      job.reason?h('p',null,'沿用原因 · '+job.reason):null,
       h('p',null,'验收目标 · '+job.goal),
       job.roles.map(role=>h('div',{key:role.name},h('strong',null,role.label),
         h('span',null,role.readOnly?'只读复核':'可执行'),h('p',null,role.persona)))):null,
     job.error?h('div',{role:'status'},job.error):null,
     h('div',{className:'ws-jobActions'},
       h('button',{type:'button',onClick:()=>onOpen(job)},job.status==='waiting'?'进入任务审批 ›':live?'查看执行过程 ›':'进入任务 ›'),
+      live?h('button',{type:'button',className:'ws-change',disabled:busy,onClick:()=>onAmend(job)},'补充要求'):null,
+      !live&&job.resumable&&['failed','interrupted','partial'].includes(job.status)?h('button',{type:'button',disabled:busy,onClick:async()=>{setBusy(true);try{await onResume(job)}finally{setBusy(false)}}},busy?'正在恢复…':'继续任务'):null,
       live?h('button',{type:'button',disabled:busy,onClick:async()=>{setBusy(true);try{await onStop(job)}finally{setBusy(false)}}},busy?'停止中…':'停止任务'):null))
 }

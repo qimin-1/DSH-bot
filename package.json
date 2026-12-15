@@ -1,6 +1,6 @@
 {
   "name": "dsh-teamkit",
-  "version": "0.54.0",
+  "version": "0.58.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,11 +34,11 @@
     "check:ui": "node ui/build.mjs --check"
   },
   "engines": {
-    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
   },
   "dsh": {
     "engines": {
-      "dsh": ">=0.2.3-alpha.2 <0.3.0"
+      "dsh": ">=0.3.0-rc.2 <0.4.0"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"

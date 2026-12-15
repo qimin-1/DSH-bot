@@ -260,7 +260,7 @@
 .tk-root.ws.bt-night .tk-approval .tk-approvalCode code{background:none!important;color:var(--ink)!important}
 .tk-root.ws .tk-main .tk-convo .tk-msg .tk-msgAvatar:has(.ws-pet){width:37px!important;height:37px!important;overflow:visible!important}
 .tk-root.ws .tk-roomTab .ws-pet,.tk-root.ws .tk-msgAvatar .ws-pet{width:100%!important;height:100%!important}
-.tk-root.ws .ws-pet{overflow:visible!important;filter:none;pointer-events:none}
+.tk-root.ws .ws-pet{overflow:visible!important;filter:none;pointer-events:none;display:block;flex:none}
 .ws .ws-pet :is(.pet-head,.pet-ear,.pet-eyes,.pet-look,.pet-shade,.pet-pulse){transform-box:fill-box;transform-origin:center}
 @keyframes companion-float{0%,100%{transform:translateY(2px) rotate(-4deg)}50%{transform:translateY(-3.7px) rotate(4deg)}}
 @keyframes companion-ear{0%,70%,100%{transform:rotate(0deg)}78%{transform:rotate(-9deg)}86%{transform:rotate(7deg)}}
@@ -276,7 +276,7 @@
 .tk-root.ws .ws-pet .pet-pulse{opacity:0}
 .tk-root.ws:not(.tk-reduce) :is([data-working=true],.tk-liveBot,.tk4-liveChip,.tk2-liveReply) .ws-pet{--pace:1.15s!important}
 .tk-root.ws:not(.tk-reduce) :is([data-working=true],.tk-liveBot,.tk4-liveChip,.tk2-liveReply) .pet-pulse{opacity:1}
-.tk-root.ws:not(.tk-reduce) .pet-pulse circle{animation:companion-light .85s ease-in-out infinite!important}
+.tk-root.ws:not(.tk-reduce) :is([data-working=true],.tk-liveBot,.tk4-liveChip,.tk2-liveReply) .pet-pulse circle{animation:companion-light .85s ease-in-out infinite!important}
 .ws .pet-pulse circle:nth-child(2){animation-delay:-.27s!important}.ws .pet-pulse circle:nth-child(3){animation-delay:-.54s!important}
 .ws .ws-choice{position:relative;display:inline-flex;align-items:center;gap:5px;color:var(--tone);height:32px;max-width:156px;flex:none;background:var(--pale);border-radius:10px;padding:0 10px;cursor:pointer}
 .ws .ws-choice select{appearance:none;cursor:pointer;color:inherit;font:inherit;padding:0 10px 0 0;border:0;outline:none;max-width:108px;width:100%;height:100%;background:transparent}
@@ -313,3 +313,49 @@
 .ws .ws-rolePlan p{white-space:pre-wrap;margin:6px 0;line-height:1.8;color:var(--dim)}
 .ws .ws-rolePlan strong{font-size:13px;color:var(--ink)}
 .ws .ws-rolePlan span{font-size:11px;margin-left:8px;color:var(--tone)}
+
+/* Keep sender, time and actions outside the bubble. Short replies hug the
+   text. Wide Markdown is constrained by the available space beside the face. */
+.tk-root.bt.air.ws{--reply-bg:#f4f7f6;--reply-edge:#dfe8e4}
+.tk-root.bt.air.ws.bt-night{--reply-bg:#26312e;--reply-edge:#394943}
+.tk-root.bt.air.ws .tk-main .tk-feedMain .tk-convo .tk-msg .tk-bubbleUser{
+ background:var(--pale)!important;border:1px solid color-mix(in srgb,var(--tone) 12%,transparent)!important
+}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-msgBody{min-width:0;max-width:calc(100% - 48px);gap:6px!important}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-bubbleBot{
+ display:block!important;box-sizing:border-box;width:fit-content;max-width:100%!important;min-width:0;
+ align-self:flex-start;overflow-wrap:anywhere;word-break:normal;
+ background:var(--reply-bg)!important;border:1px solid var(--reply-edge)!important;
+ border-radius:5px 18px 18px 18px!important;box-shadow:0 1px 2px var(--ambient)!important;
+ padding:11px 16px!important;color:var(--ink)!important;font-size:15px!important;line-height:1.75!important
+}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-bubbleBot.is-collapsed::after{background:linear-gradient(transparent,var(--reply-bg))}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-livePreview{margin:0!important}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk2-longWrap{max-width:100%;min-width:0}
+.tk-root.ws .ws-original{max-width:100%;min-width:0;color:var(--ink);margin-top:1px}
+.tk-root.ws .ws-original summary{width:fit-content;max-width:100%;cursor:pointer;padding:4px 0;color:var(--tone);font-size:13px;line-height:1.65}
+.tk-root.ws .ws-original summary:hover{text-decoration:underline;text-underline-offset:3px}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-bubbleBot.ws-original-body{
+ background:var(--lift)!important;border-color:var(--line2)!important;font-size:14px!important;border-radius:12px!important;margin-top:4px
+}
+@container(max-width:600px){
+ .tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-bubbleBot{padding:9px 12px!important;border-radius:5px 15px 15px 15px!important}
+ .tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-msgBody{max-width:calc(100% - 47px)}
+ .tk-root.ws .ws-job[data-state=reporting] .ws-jobTop{flex-wrap:wrap}
+}
+
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-msgMeta{flex-wrap:wrap;max-width:100%;height:auto}
+.tk-root.bt.air.ws .tk-main .tk-convo .tk-msgBot .tk-msgMeta .tk-msgWho{flex-shrink:0}
+
+.tk-root.bt.air.ws .tk-main .tk-composer .ws-choice select option{color:var(--ink)!important;background:var(--lift)!important}
+.ws .ws-permission{min-width:78px;max-width:110px}
+.ws .ws-permission[data-level=full]{box-shadow:inset 0 0 0 1px color-mix(in srgb,#df8a23 62%,transparent);background:color-mix(in srgb,#df8a23 11%,var(--pale))}
+.ws .ws-job .ws-jobActions .ws-change{color:var(--accent);margin-left:6px}
+.ws .ws-jobText>div{white-space:normal;overflow-wrap:anywhere}
+@container(max-width:680px){
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar{flex-wrap:wrap!important;gap:5px!important}
+ .tk-root.bt.air.ws .tk-main .tk-composer .ws-choice{max-width:94px;min-width:0;padding-inline:6px}
+ .tk-root.bt.air.ws .tk-main .tk-composer .ws-choice select{padding-inline:0 11px!important}
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-targetBtn{max-width:108px!important}
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk2-charRing{display:none!important}
+}
