@@ -1,6 +1,6 @@
 {
   "name": "dsh-teamkit",
-  "version": "0.58.0",
+  "version": "0.62.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -55,8 +55,8 @@
       "schemaVersion": 1,
       "category": "ui",
       "displayName": {
-        "en": "dsh-Bot",
-        "zh-CN": "dsh-Bot"
+        "en": "DSH-Bot",
+        "zh-CN": "DSH-Bot"
       },
       "summary": {
         "en": "Installable team playbooks and rooms over native Agent Teams; bots are native DSH subagents, per-bot ACP agents, or local CLI agents.",

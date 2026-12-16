@@ -31,7 +31,9 @@ test('old chief and supervisor prefixes remain valid when new dispatch rules arr
   // A change to either 0.52.3 prefix would retire every live coordinator.
   const hash = (bot) => createHash('sha256').update(bot.persona).digest('hex')
   assert.equal(hash(MAIN_BOT), 'ca2f54b1c2b2bbd976517871f8952ceedce829caec6cd25b6a2501bd5f54466e')
-  assert.equal(hash(SUPER_BOT), '390737e92232ed532ab7bca78333ab1a2c4e7325a0c6fdb7347edaa19c59fc2f')
+  // 0.59.0 grants the supervisor the permission action (execution defaults),
+  // so its persona hash moved once on purpose.
+  assert.equal(hash(SUPER_BOT), 'a067f291ca53dca2428278651983065ab40292d583323642b506633ed6514afc')
   const dataDir = scratch(t)
   fs.writeFileSync(path.join(dataDir, 'rooms.json'), JSON.stringify({ version: 1, nextId: 2, rooms: [
     { id: 1, name: 'lab', lead: 'chief', bots: [{ ...MAIN_BOT, childId: 'original-child', seq: 8, contextUsed: 7320 }] },

@@ -1,6 +1,6 @@
 # Architecture
 
-dsh-Bot is a room-based team interface layered over DeepSeek Harness native Agent
+DSH-Bot is a room-based team interface layered over DeepSeek Harness native Agent
 Teams. This document explains the shape of the plugin: how it plugs into DSH,
 what the two halves do, and where a change belongs. The user-facing surface is in
 `README.md`.
@@ -28,7 +28,7 @@ extension points:
 
 Because the plugin only touches the patch surface, a DSH upgrade does not
 overwrite it. `engines.dsh` declares the verified range
-(`>=0.2.3-alpha.2 <0.3.0`); outside it, behaviour is not guaranteed.
+(`>=0.3.0-rc.2 <0.4.0`); outside it, behaviour is not guaranteed.
 
 ## The room model
 
@@ -76,7 +76,7 @@ because of a specific production symptom:
    through an idle review into permanent memory.
 2. **External agents are separate programs.** An ACP agent or a CLI runs with the
    host service user's permissions. Pairing is opt-in per bot, and the external
-   program must be installed and authenticated outside dsh-Bot.
+   program must be installed and authenticated outside DSH-Bot.
 
 `untrusted.js`, `secret-mask.js` and `tool-policy.js` are the modules that hold
 these boundaries.
@@ -117,7 +117,7 @@ API awkward to use.
 | `lib/store.js` | the only state writer |
 | `lib/protocol.js` | message and event shapes |
 | `bin/context-bank.mjs` | CLI over the shared bank |
-| `test/` | 54 hermetic test files |
+| `test/` | 84 hermetic test files |
 | `docs/PROMPT-PROVENANCE.md` | where each prompt came from |
 | `docs/design-references.md` | comparable products and what was borrowed |
 

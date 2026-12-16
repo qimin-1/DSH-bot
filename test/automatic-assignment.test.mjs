@@ -6,19 +6,26 @@ import fs from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {apply} from '../lib/index.js'
-import {delegationPlan,assignmentGuard} from '../lib/delegation.js'
+import {delegationPlan,assignmentGuard,composeAssignmentPrompt} from '../lib/delegation.js'
 import {checkWorkspace,saveArtifact,storageSnapshot} from '../lib/runtime-evidence.js'
 import {RoomStore} from '../lib/store.js'
 import {SuperWorkStore} from '../lib/super-work.js'
 
 const wait=async fn=>{for(let i=0;i<300;i++){const a=fn();if(a)return a;await delay(10)}throw Error('timed out')}
-async function harness(t,script,plan,llm){
+function assertLossless(value,path='root'){
+  if(value===undefined)throw Error('undefined at '+path)
+  if(typeof value==='number'&&!Number.isFinite(value))throw Error('non-finite number at '+path)
+  if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))assertLossless(v,path+'.'+k)
+}
+async function harness(t,script,plan,llm,extra={}){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tk-isolated-'))
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
-  const calls=[],events=[],tools=new Map(),routes=new Map(),guards=[]
+  const calls=[],events=[],tools=new Map(),routes=new Map(),guards=[],starts=[]
   const agent={session:{id:'root'},options:{model:'mock',provider:'test'}}
   let atlas
-  const act=({label:bot,prompt,signal})=>{
+  const act=spec=>{
+    const {label:bot,prompt,signal}=spec
+    starts.push(spec)
     const childId=bot+'-'+randomUUID()
     const exec={agent:{session:{id:childId}},signal}
     const tool=(name,args)=>tools.get(name).execute(args,exec)
@@ -30,7 +37,9 @@ async function harness(t,script,plan,llm){
       if(bot==='atlas'&&plan){
         const a=await tool('supervisor',plan)
         if(!a.ok)throw Error(JSON.stringify(a))
+        assertLossless(a)
         const dup=await tool('supervisor',plan)
+        assertLossless(dup)
         assert.equal(dup.assignment.workId,a.assignment.workId)
         assert.equal(dup.duplicate,true)
         return {text:'已指派'}
@@ -40,14 +49,15 @@ async function harness(t,script,plan,llm){
       return {text:text||'完成 '+bot}
     })()}
   }
-  apply({effect:f=>f(),on(){return ()=>{}},emit:(n,e)=>{if(n==='teamkit/event')events.push(e)},get:n=>({
+  apply({effect:f=>f(),on(){return ()=>{}},emit:(n,e)=>{if(n==='teamkit/event')events.push(e)},get:n=>extra[n]??({
     llm,sessionController:{resolveAgent:async()=>({agent})},workspaceRegistry:{create:async()=>({id:'test'})},subagents:{startActivation:act}
   })[n],tools:{register:x=>tools.set(x.name,x),guard:f=>guards.push(f)},connection:{fetch:{register:r=>{routes.set(r.path,r);return ()=>{}}}}},
   {dataDir:dir,contextBankDir:path.join(dir,'bank'),workspace:path.join(dir,'shared-override'),routinesEnabled:false,sendTimeoutMs:5000})
-  const request=async(p,body,id)=>{
+  const request=async(p,body,id,method)=>{
     const url='/api/teamkit/'+p
-    const res=await routes.get(url).fetch(new Request('http://local'+url,{method:'POST',
-      headers:{'content-type':'application/json',...(id?{'x-teamkit-send-id':id}:{})},body:JSON.stringify(body)}))
+    const init={method:method||'POST',headers:{'content-type':'application/json',...(id?{'x-teamkit-send-id':id}:{})}}
+    if(body!==undefined)init.body=JSON.stringify(body)
+    const res=await routes.get(url).fetch(new Request('http://local'+url,init))
     return res.json()
   }
   const send=(message,extra={},id)=>request('send',{room:'supervisor',message,...extra},id)
@@ -55,10 +65,10 @@ async function harness(t,script,plan,llm){
   await request('import',{template:JSON.stringify({name:'research',title:'旧专项',bots:[{name:'chief',persona:'old-project-secret'}]})})
   const store=()=>new RoomStore({dataDir:dir})
   const works=new SuperWorkStore(path.join(dir,'superbot','work-orders.json'))
-  return {request,send,events,calls,dir,store,works,supervisor}
+  return {request,send,events,calls,starts,dir,store,works,supervisor}
 }
 
-const one={action:'delegate',title:'工作区核对',goal:'提交核查依据与结论',bots:[{label:'材料整理专家',persona:'负责逐项阅读上传文件，独立核验后将内容写入报告。'}]}
+const one={action:'delegate',title:'工作区核对',goal:'提交核查依据与结论',prompt:'整理上传材料，逐项核验并提交带依据的核查结论。',bots:[{label:'材料整理专家',persona:'负责逐项阅读上传文件，独立核验后将内容写入报告。'}]}
 const two={...one,bots:[...one.bots,{label:'独立评估师',persona:'从事实来源和缺失证据两个角度只读复核输入。',access:'review'}]}
 test('the model selects the roles and mode; the server validates the plan without classifying message text',()=>{
   assert.equal(delegationPlan(one).kind,'solo')
@@ -257,7 +267,7 @@ test('a missing team member cannot be hidden by a positive summary',async t=>{
 })
 
 
-import {botExecution,chooseExecution} from '../lib/bot-execution.js'
+import {botExecution,botExecutionChoice,chooseExecution} from '../lib/bot-execution.js'
 import {reusePlan,plannerInstruction} from '../lib/delegation.js'
 
 test('same broad project uses its existing room and original specialist, with a new work id and untouched project files',async t=>{
@@ -279,9 +289,13 @@ test('same broad project uses its existing room and original specialist, with a 
   assert.equal(f.store().listStandalone().length,1)
   assert.ok(f.calls.at(-1).prompt.includes(plan.goal))
   assert.throws(()=>reusePlan({...plan,roomId:99999},original))
+  assert.throws(()=>reusePlan({...plan,room:'other-room'},original))
   assert.throws(()=>reusePlan({...plan,reason:''},original))
   assert.throws(()=>reusePlan({...plan,members:['not-a-member']},original))
-  assert.match(plannerInstruction('auto'),/项目或业务大类/)
+  assert.ok(reusePlan({...plan,roomId:String(original.id)},original).reused)
+  assert.ok(reusePlan({...plan,room:undefined,roomId:String(original.id)},original).reused)
+  assert.ok(reusePlan({...plan,room:'',roomId:String(original.id)},original).reused)
+  assert.match(plannerInstruction('auto'),/业务大类/)
   assert.doesNotMatch(plannerInstruction('chat'),/action="delegate"/)
 })
 
@@ -339,9 +353,109 @@ test('model amendment forwards only operator text to the same work, preserving t
   assert.equal(change.assignment.workId,job.workId)
   go()
   assert.equal((await delivered).ok,true)
-  assert.equal(f.works.get(job.workId).additions[0].text,'保留第二段')
+  const added=f.works.get(job.workId).additions[0].text
+  assert.match(added,/【任务说明】\n整理上传材料/)
+  assert.match(added,/【用户原始消息】\n保留第二段$/)
+  assert.doesNotMatch(added,/模型自行添加内容/)
   assert.equal(f.calls[0].bot,f.calls[1].bot)
   assert.doesNotMatch(f.calls[1].prompt,/模型自行添加内容/)
+})
+
+test('delegate relays an optimized brief with the operator original message clearly marked',async t=>{
+  const plan=structuredClone(one)
+  const f=await harness(t,()=> '已完成',plan)
+  const a=(await f.send('检查原稿第三段')).assignment
+  assert.ok(a.workId,JSON.stringify(a))
+  const order=f.works.get(a.workId)
+  assert.equal(order.assignment.prompt,one.prompt)
+  assert.equal(order.assignment.source,'检查原稿第三段')
+  const sent=f.events.find(e=>e.room===a.target&&e.kind==='send'&&e.detail.from)
+  assert.ok(sent)
+  assert.match(sent.detail.message,/^【任务说明】\n整理上传材料/)
+  assert.match(sent.detail.message,/【用户原始消息】\n检查原稿第三段$/)
+  assert.ok(f.calls[0].prompt.includes('【任务说明】\n'+one.prompt))
+  assert.ok(f.calls[0].prompt.includes('【用户原始消息】\n检查原稿第三段'))
+  assert.equal(composeAssignmentPrompt('优化后','原文'),'【任务说明】\n优化后\n\n【用户原始消息】\n原文')
+  assert.equal(composeAssignmentPrompt('','原文'),'原文')
+  assert.equal(composeAssignmentPrompt('优化后',''),'优化后')
+  assert.throws(()=>delegationPlan({...one,prompt:''}))
+  assert.match(plannerInstruction('auto'),/转达用户消息时必须优化提示词/)
+})
+
+test('settled bot replies record their single-run duration',async t=>{
+  const f=await harness(t,()=> '完成',undefined)
+  const r=await f.request('send',{room:'research',message:'执行'})
+  assert.equal(r.ok,true,JSON.stringify(r))
+  const ev=await wait(()=>f.events.find(e=>e.room==='research'&&e.kind==='reply'&&e.detail.bot==='chief'))
+  assert.ok(ev.detail.durationMs>0,JSON.stringify(ev.detail))
+})
+
+test('live busy snapshot covers a delegated room until every bot finishes',async t=>{
+  let go
+  const held=new Promise(r=>{go=r}),plan=structuredClone(one)
+  const f=await harness(t,async()=>{await held;return '好了'},plan)
+  const running=f.send('请核对')
+  await wait(()=>f.calls.length)
+  const target=(await wait(()=>f.store().listStandalone()[0]||f.store().list().find(r=>r.scope)))?.name
+  const live=await f.request('live',undefined,undefined,'GET')
+  const row=live.rooms.find(x=>x.name===target)
+  assert.ok(row,JSON.stringify(live))
+  assert.ok(row.elapsedMs>=0)
+  assert.ok(row.startedAt<=Date.now())
+  assert.ok(row.bots.includes(target))
+  go()
+  assert.equal((await running).ok,true)
+  for(let i=0;i<100;i++){
+    const after=await f.request('live',undefined,undefined,'GET')
+    if(!after.rooms.some(x=>x.name===target))return
+    await delay(10)
+  }
+  assert.fail('room still reported busy after its job settled')
+})
+
+test('global default workspace can be created, selected and cleared and becomes every bot cwd',async t=>{
+  const outside=fs.mkdtempSync(path.join(os.tmpdir(),'tk-dsh-ws-'))
+  t.after(()=>fs.rmSync(outside,{recursive:true,force:true}))
+  fs.mkdirSync(path.join(outside,'agent-project'))
+  const extra={workspaceRegistry:{create:async()=>({id:'test'}),list:()=>[{path:path.join(outside,'agent-project'),title:'已有项目'}]}}
+  const f=await harness(t,()=> 'ok',undefined,undefined,extra)
+  const listed=await f.request('workspaces',undefined,undefined,'GET')
+  assert.equal(listed.ok,true,JSON.stringify(listed))
+  assert.ok(listed.options.some(o=>o.path===path.join(outside,'agent-project')&&o.kind==='dsh'))
+  const created=await f.request('workspace',{action:'create',name:'全局工作区'})
+  assert.equal(created.ok,true,JSON.stringify(created))
+  const listed2=await f.request('workspaces',undefined,undefined,'GET')
+  assert.ok(listed2.options.some(o=>o.path===created.current&&o.kind==='teamkit'))
+  assert.equal(fs.existsSync(path.join(created.current,'artifacts')),true)
+  assert.equal(fs.existsSync(path.join(created.current,'uploads')),true)
+  assert.equal(fs.existsSync(path.join(created.current,'notes')),true)
+  const p1=await f.request('prompt',{room:'research',bot:'chief',message:'嗨'})
+  assert.ok(p1.prompt.includes(created.current))
+  const selected=await f.request('workspace',{action:'select',path:path.join(outside,'agent-project')})
+  assert.equal(selected.current,path.join(outside,'agent-project'))
+  const r=await f.request('send',{room:'research',message:'执行任务'})
+  assert.equal(r.ok,true,JSON.stringify(r))
+  const started=f.starts.find(s=>s.label==='chief')
+  assert.equal(started.cwd,path.join(outside,'agent-project'))
+  const firstChild=f.store().byName('research').bots[0].childId
+  assert.ok(firstChild)
+  const second=await f.request('workspace',{action:'create',name:'第二工作区'})
+  assert.equal(second.ok,true,JSON.stringify(second))
+  const again=await f.request('send',{room:'research',message:'再执行'})
+  assert.equal(again.ok,true,JSON.stringify(again))
+  const starts=f.starts.filter(s=>s.label==='chief')
+  assert.equal(starts.at(-1).cwd,second.current)
+  assert.notEqual(f.store().byName('research').bots[0].childId,firstChild)
+  const cleared=await f.request('workspace',{action:'clear'})
+  assert.equal(cleared.current,'')
+  const p2=await f.request('prompt',{room:'research',bot:'chief',message:'嗨'})
+  assert.ok(p2.prompt.includes(path.join(f.dir,'shared-override')))
+  assert.ok(!p2.prompt.includes(second.current))
+  assert.equal((await f.request('workspace',{action:'select',path:path.join(outside,'missing')})).ok,false)
+  assert.equal((await f.request('workspace',{action:'create',name:'../bad'})).ok,false)
+  assert.equal((await f.request('prefs',{workspaceDir:'relative'})).ok,false)
+  const prefs=await f.request('prefs',undefined,undefined,'GET')
+  assert.equal(prefs.prefs.workspaceDir,'')
 })
 
 test('partial work resumes the missing member and chief only, blocks duplicate and stale recovery',async t=>{
@@ -386,7 +500,61 @@ test('permission override needs an exact subagent and parent, stays scoped, surv
   assert.equal(chooseExecution({execution:'sandbox'},'auto','full'),'sandbox')
   assert.equal(chooseExecution({},'sandbox','full'),'sandbox')
   assert.equal(chooseExecution({},'auto','full'),'full')
-  assert.equal(chooseExecution({}),'sandbox')
+  assert.equal(chooseExecution({}),'full')
+  assert.equal(chooseExecution({},'auto','sandbox'),'sandbox')
+  assert.equal(chooseExecution({botDefault:'sandbox'}),'sandbox')
+  assert.equal(chooseExecution({execution:'full'},'auto','sandbox'),'full')
+  assert.equal(chooseExecution({execution:'sandbox'},'full','full'),'sandbox')
+  assert.equal(chooseExecution({execution:'full'},'sandbox','sandbox'),'full')
+  assert.equal(botExecutionChoice({execution:'sandbox'},'full'),'sandbox')
+  assert.equal(botExecutionChoice({botDefault:'sandbox'},'full'),'sandbox')
+  assert.equal(botExecutionChoice({execution:'auto'},'full'),'full')
+  assert.equal(botExecutionChoice({},'sandbox'),'sandbox')
   assert.throws(()=>chooseExecution({},'invalid'))
+})
+
+test('per-bot execution lock overrides the room choice and a supervisor default cannot overwrite it',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tk-botexec-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const store=new RoomStore({dataDir:dir})
+  const room=store.upsert({name:'exec-room',title:'权限',goal:'测试权限',instructions:'x',lead:'chief',
+    bots:[{name:'chief',label:'主 Bot',persona:'lead'},{name:'worker',label:'执行',persona:'worker'}]})
+  assert.equal(store.setBotExecution(room.id,'worker','sandbox','model').bots[1].botDefault,'sandbox')
+  assert.equal(botExecutionChoice(room.bots[1],'full'),'sandbox')
+  assert.equal(store.setBotExecution(room.id,'worker','full','user').bots[1].execution,'full')
+  assert.equal(store.setBotExecution(room.id,'worker','full','user').bots[1].botDefault,undefined)
+  assert.throws(()=>store.setBotExecution(room.id,'worker','sandbox','model'))
+  assert.equal(store.updateBot(room.id,'worker',{execution:'auto'}).room.bots[1].execution,undefined)
+  assert.equal(store.updateBot(room.id,'worker',{execution:'nope'}).ok,false)
+  assert.equal(new RoomStore({dataDir:dir}).byName('exec-room').bots[1].execution,undefined)
+})
+
+test('the planner keeps broad projects together and does not dump unrelated work into an old vertical bot',()=>{
+  const text=plannerInstruction('auto')
+  assert.match(text,/业务大类/)
+  assert.match(text,/不要为了省事把不相关的任务塞进/)
+  assert.match(text,/小改动/)
+  assert.match(text,/默认 full/)
+  assert.match(text,/新建时给一个稳定的大类 scope/)
+  assert.ok(!/工作区内用 sandbox/.test(text))
+})
+
+test('supervisor permission sets a room default and a single-member default within the operator lock',async t=>{
+  const presets={set(){},current(){return 'danger-full-access'},resolve:p=>({sandbox:p})}
+  const plan={action:'permission',room:'research',roomId:0,execution:'sandbox'}
+  const f=await harness(t,()=> 'ok',plan,undefined,{permissionPresets:presets})
+  const id=f.store().byName('research').id
+  plan.roomId=id
+  const a=await f.send('把 research 默认改为沙箱')
+  assert.equal(a.ok,true,JSON.stringify(a))
+  assert.equal(f.store().byName('research').botDefault,'sandbox')
+  Object.assign(plan,{execution:'full',bot:'chief',roomId:String(id)})
+  const b=await f.send('把 research 的主 Bot 单独设为完全权限')
+  assert.equal(b.ok,true,JSON.stringify(b))
+  assert.equal(f.store().byName('research').bots.find(x=>x.name==='chief').botDefault,'full')
+  f.store().setExecution(id,'sandbox','user')
+  Object.assign(plan,{execution:'full',bot:undefined})
+  const c=await f.send('再改回完全权限')
+  assert.equal(c.ok,false)
 })
 

@@ -1,6 +1,6 @@
-# Contributing to dsh-Bot (dsh-teamkit)
+# Contributing to DSH-Bot (dsh-teamkit)
 
-dsh-Bot is a DeepSeek Harness plugin: a room-based team interface over DSH's native
+DSH-Bot is a DeepSeek Harness plugin: a room-based team interface over DSH's native
 Agent Teams. This document covers how to build on it and how to change it. The
 product surface (rooms, bots, templates, tools, routes) is documented in
 `README.md`; read that first if you have not.
@@ -9,7 +9,7 @@ product surface (rooms, bots, templates, tools, routes) is documented in
 
 | Item | Version | Notes |
 |---|---|---|
-| DeepSeek Harness | `>=0.2.3-alpha.2 <0.3.0` | declared in `engines.dsh`; needs native Agent Teams and in-process subagents |
+| DeepSeek Harness | `>=0.3.0-rc.2 <0.4.0` | declared in `engines.dsh`; needs native Agent Teams and in-process subagents |
 | Node.js | the version your DSH runs | the plugin is an in-process module, not a standalone program |
 
 There is **no build step** and **no runtime dependency**: `lib/` is plain ESM,
@@ -47,7 +47,7 @@ inserts the plugin with defaults:
 npm test
 ```
 
-That is `node --test test/*.test.mjs` over 54 test files. Tests are hermetic:
+That is `node --test test/*.test.mjs` over 84 test files. Tests are hermetic:
 no network, no real model call, no real agent process — ACP and model calls are
 faked at the port. A test that needs a live agent belongs in a manual runbook,
 not in `test/`.

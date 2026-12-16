@@ -17,12 +17,17 @@ test('touch/tablet density is wired to capability, not only viewport width', () 
   assert.match(client, /\.tk-context \.tk-card\{padding:9px 10px/)
 })
 
-test('visible product name is dsh-Bot, not the old team-room label', () => {
+test('visible product name is DSH-Bot, not a bare Bot or the old team-room label', () => {
   assert.doesNotMatch(client, /团队房间/)
   assert.doesNotMatch(client, /TEAM ROOMS/)
-  assert.match(client, /className: 'tk-railTitle' \}, 'dsh-Bot'\)/)
-  assert.match(client, /'dsh-Bot'/)
-  assert.match(client, /'团队协作'/)
+  assert.doesNotMatch(client, /机器人/)
+  assert.match(client, /const BOT_LABEL = 'DSH-Bot'/)
+  assert.match(client, /className: 'tk-railTitle' \}, BOT_LABEL\)/)
+  assert.match(client, /label: \(\) => BOT_LABEL/)
+  // The panel opens from the main sidebar list, not from the More menu.
+  assert.match(client, /inject\('sidebar\.panellist'/)
+  assert.doesNotMatch(client, /sidebar\.panellist\.actions/)
+  assert.doesNotMatch(client, /function MoreRow/)
 })
 
 test('0.28 resilience: render boundary, connection state, boot retry and forced colors', () => {

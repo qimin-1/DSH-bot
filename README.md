@@ -1,12 +1,12 @@
-# dsh-Bot
+# DSH-Bot (dsh-teamkit)
 
 [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md)
 
 > Repository: `qimin-1/DSH-bot` on GitHub. The package/plugin id stays
 > `dsh-teamkit` so existing installs, room data and API routes keep working;
-> only the product name is dsh-Bot.
+> only the product name is DSH-Bot.
 
-dsh-Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
+DSH-Bot is a room-based team interface over **DeepSeek Harness native Agent Teams**.
 Every bot is an **in-process DSH subagent** (subagent provider `spawn`) by default. Any
 bot can instead be paired with an **external ACP agent** (Hermes Agent, a ZCode ACP
 bridge, Deep Agents, or any command that speaks ACP over stdio) or with a **local CLI**
@@ -489,7 +489,7 @@ is a thin kit on top:
 
 ## Panel
 
-A page in the main column plus a row in the sidebar's More menu:
+A page in the main column plus a top-level row in the sidebar panel list (with a stack glyph, beside 插件 and 自动化任务; the More menu is no longer used):
 
 - **Top bar** — the brand block keeps the room/member counts; the room list moved out
   of the left rail and became a horizontal tab strip in the same header, so switching
@@ -628,7 +628,7 @@ Copy the directory into the profile's `plugins/` and add the bundle row, or link
 and add `dsh-teamkit` to `dsh.profile.bundles`. The bundled `cordis.patch.yml` inserts the
 plugin with defaults. `agentPreset` (default `standard`) is applied when a room's root
 session is created — set it to `''` to inherit the host default. Requires DSH
-`>=0.2.3-alpha.2` (native Agent Teams + in-process subagents). The ACP client uses
+`>=0.3.0-rc.2` (native Agent Teams + in-process subagents). The ACP client uses
 only Node built-ins (`node:child_process`, no SDK dependency); the external agent is a
 separate program that must be installed and authenticated by the host's service user.
 

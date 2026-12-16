@@ -119,23 +119,219 @@ function WorkRail({room,active,work,updated,now,tasks,select,inspect,board,log,r
 }
 
 const dispatchLabels={auto:'智能派工',chat:'仅对话'}
-function DispatchChoice({value,onChange,disabled}){
-  return h('label',{className:'ws-choice',title:'同项目沿用原成员，独立项目另开'},
-    lineIcon('conversation',15),
-    h('select',{'aria-label':'总 Bot 派工方式',value,onChange:e=>onChange(e.target.value),disabled},
-      Object.entries(dispatchLabels).map(([key,label])=>h('option',{key,value:key},label))),
-    h('span',{'aria-hidden':true},'⌄'))
+function ChoiceMenu({value,options,onChange,disabled,ariaLabel,className,dataLevel,icon}){
+  const [open,setOpen]=useState(false)
+  const rootRef=useRef(null)
+  const current=options.find(o=>o.value===value)||options[0]
+  useEffect(()=>{
+    if(!open)return undefined
+    const away=e=>{if(rootRef.current&&!rootRef.current.contains(e.target))setOpen(false)}
+    const key=e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false)}}
+    document.addEventListener('pointerdown',away)
+    document.addEventListener('keydown',key)
+    return ()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',key)}
+  },[open])
+  const choose=v=>{setOpen(false);if(v!==value)onChange(v)}
+  return h('div',{ref:rootRef,className:'ws-choice ws-menu'+(className?' '+className:'')+(open?' is-open':''),'data-level':dataLevel},
+    h('button',{
+      type:'button',className:'ws-choiceBtn','aria-label':ariaLabel,'aria-haspopup':'listbox',
+      'aria-expanded':open?'true':'false',disabled,
+      onClick:()=>{if(!disabled)setOpen(v=>!v)},
+      onKeyDown:e=>{if(e.key==='ArrowDown'&&!disabled){e.preventDefault();setOpen(true)}},
+    },
+      icon?lineIcon(icon,15):null,
+      h('span',{className:'ws-choiceLabel ws-labelFull'},current?current.label:String(value||'')),
+      current&&current.shortLabel&&current.shortLabel!==current.label
+        ?h('span',{className:'ws-choiceLabel ws-labelShort'},current.shortLabel):null,
+      h('span',{className:'ws-caret','aria-hidden':'true'},'⌄')),
+    open?h('div',{className:'ws-menuPop',role:'listbox','aria-label':ariaLabel},
+      options.map(o=>h('button',{
+        key:o.value,type:'button',role:'option','aria-selected':o.value===value?'true':'false',
+        className:'ws-menuOpt'+(o.value===value?' is-on':''),disabled:!!o.disabled,
+        onClick:()=>choose(o.value),
+      },
+        o.icon?lineIcon(o.icon,15):null,
+        h('span',{className:'ws-menuOptText'},o.label),
+        o.value===value?h('span',{className:'ws-menuCheck','aria-hidden':'true'},'✓'):null)))
+    :null)
 }
-
+function DispatchChoice({value,onChange,disabled}){
+  return h(ChoiceMenu,{
+    value,onChange,disabled,ariaLabel:'总 Bot 派工方式',icon:'conversation',
+    options:Object.entries(dispatchLabels).map(([key,label])=>({value:key,label})),
+  })
+}
 function ExecutionChoice({room,disabled,onChange}){
   const external=room.bots?.some(b=>b.agent&&b.agent!=='native')
   const value=room.execution||'auto'
-  const tip=external?'外部代理权限由其运行器控制':room.super?'控制下次派工。自动时由总 Bot 决定，房间沙箱限制优先。':'下个任务生效。完全权限允许访问工作区外的文件和网络。'
-  return h('label',{className:'ws-choice ws-permission','data-level':value,title:tip},
-    h('select',{'aria-label':'Bot 执行权限',disabled:disabled||external,value,onChange:e=>onChange(e.target.value)},
-      h('option',{value:'auto'},external?'外部权限':room.super?'自动权限':room.botDefault==='full'?'自动 · 完全':'自动 · 沙箱'),
-      h('option',{value:'sandbox'},'沙箱'),h('option',{value:'full'},'完全权限')),
-    h('span',{'aria-hidden':true},'⌄'))
+  const autoLabel=external?'外部权限':room.super?'自动权限':room.botDefault==='sandbox'?'自动 · 沙箱':'自动 · 完全'
+  const autoShort=external?'外部':room.super?'自动':room.botDefault==='sandbox'?'沙箱':'自动'
+  return h(ChoiceMenu,{
+    value,onChange,ariaLabel:'Bot 执行权限',className:'ws-permission',dataLevel:value,
+    disabled:disabled||external,
+    options:[
+      {value:'auto',label:autoLabel,shortLabel:autoShort},
+      {value:'sandbox',label:'沙箱',shortLabel:'沙箱'},
+      {value:'full',label:'完全权限',shortLabel:'权限'},
+    ],
+  })
+}
+function WorkspaceChoice({disabled}){
+  const [current,setCurrent]=useState('')
+  const [options,setOptions]=useState([])
+  const [open,setOpen]=useState(false)
+  const [creating,setCreating]=useState(false)
+  const [name,setName]=useState('')
+  const [err,setErr]=useState('')
+  const [busy,setBusy]=useState(false)
+  const rootRef=useRef(null), inputRef=useRef(null)
+  const load=useCallback(async()=>{
+    try{
+      const r=await getJSON(API+'/workspaces')
+      if(!r||!r.ok)return
+      setCurrent(String(r.current||''))
+      setOptions(Array.isArray(r.options)?r.options:[])
+    }catch{/* the menu still opens with the new-folder action */}
+  },[])
+  useEffect(()=>{load()},[load])
+  useEffect(()=>{
+    if(!open)return undefined
+    const away=e=>{if(rootRef.current&&!rootRef.current.contains(e.target))setOpen(false)}
+    const key=e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false)}}
+    document.addEventListener('pointerdown',away)
+    document.addEventListener('keydown',key)
+    return ()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',key)}
+  },[open])
+  useEffect(()=>{if(creating)requestAnimationFrame(()=>inputRef.current?.focus())},[creating])
+  const act=async payload=>{
+    if(busy)return
+    setBusy(true);setErr('')
+    try{
+      const r=await postJSON(API+'/workspace',payload)
+      if(!r||!r.ok)throw Error((r&&r.error)||'保存失败')
+      setCurrent(String(r.current||''))
+      setOpen(false);setCreating(false);setName('')
+      await load()
+    }catch(e){setErr(e.message||'保存失败')}finally{setBusy(false)}
+  }
+  const submit=async e=>{
+    e.preventDefault()
+    const n=name.trim()
+    if(!n||busy)return
+    await act({action:'create',name:n})
+  }
+  const active=options.find(o=>o.path===current)
+  const label=current?((active&&active.title)||current.split(/[\\/]/).filter(Boolean).pop()||current):'工作区'
+  return h('div',{ref:rootRef,className:'ws-choice ws-menu ws-workspace'+(open?' is-open':'')},
+    h('button',{
+      type:'button',className:'ws-choiceBtn','aria-label':'默认工作区','aria-haspopup':'listbox',
+      'aria-expanded':open?'true':'false',disabled,
+      onClick:()=>{
+        if(disabled)return
+        const next=!open
+        setOpen(next)
+        if(next){setCreating(false);setErr('');void load()}
+      },
+    },
+      lineIcon('folder',15),
+      h('span',{className:'ws-choiceLabel ws-labelFull'},label),
+      h('span',{className:'ws-choiceLabel ws-labelShort'},'目录'),
+      h('span',{className:'ws-caret','aria-hidden':'true'},'⌄')),
+    open?h('div',{className:'ws-menuPop ws-workspacePop',role:'listbox','aria-label':'默认工作区'},
+      options.map(o=>h('button',{
+        key:o.path,type:'button',role:'option','aria-selected':o.path===current?'true':'false',
+        className:'ws-menuOpt'+(o.path===current?' is-on':''),title:o.path,disabled:busy,
+        onClick:()=>act({action:'select',path:o.path}),
+      },
+        lineIcon('folder',15),
+        h('span',{className:'ws-menuOptText'},o.title||o.path),
+        o.path===current?h('span',{className:'ws-menuCheck','aria-hidden':'true'},'✓'):null)),
+      h('div',{className:'ws-menuSep'}),
+      creating
+        ? h('form',{className:'ws-menuForm',onSubmit:submit},
+          h('input',{ref:inputRef,className:'ws-menuInput','aria-label':'文件夹名',placeholder:'文件夹名',value:name,
+            onChange:e=>setName(e.target.value),disabled:busy,maxLength:60}),
+          h('button',{type:'submit',className:'ws-menuSubmit',disabled:busy||!name.trim()},busy?'…':'创建'))
+        : h('button',{type:'button',className:'ws-menuOpt ws-menuAction',disabled:busy,onClick:()=>{setCreating(true);setErr('')}},
+          lineIcon('plus',15),h('span',{className:'ws-menuOptText'},'新建文件夹')),
+      current?h('button',{type:'button',className:'ws-menuOpt ws-menuAction',disabled:busy,onClick:()=>act({action:'clear'})},
+        h('span',{className:'ws-menuOptText'},'恢复默认')):null,
+      err?h('div',{className:'ws-menuErr',role:'alert'},err):null)
+    :null)
+}
+
+function AskUserModal({ask,onDone,toast}){
+  const [answers,setAnswers]=useState({})
+  const [err,setErr]=useState('')
+  const [busy,setBusy]=useState(false)
+  useEffect(()=>{setAnswers({});setErr('');setBusy(false)},[ask.id])
+  const questions=Array.isArray(ask.questions)?ask.questions:[]
+  const one=id=>answers[id]||{selected:[],custom:''}
+  const toggle=(question,value)=>{
+    setAnswers(prev=>{
+      const cur=prev[question.id]||{selected:[],custom:''}
+      const has=cur.selected.includes(value)
+      const selected=question.multi
+        ?(has?cur.selected.filter(v=>v!==value):[...cur.selected,value])
+        :(has?[]:[value])
+      return {...prev,[question.id]:{...cur,selected}}
+    })
+    setErr('')
+  }
+  const setCustom=(question,text)=>{
+    setAnswers(prev=>({...prev,[question.id]:{...(prev[question.id]||{selected:[],custom:''}),custom:text}}))
+    setErr('')
+  }
+  const submit=async e=>{
+    e.preventDefault()
+    if(busy)return
+    for(const question of questions){
+      const a=one(question.id)
+      if(question.required!==false&&!a.selected.length&&!String(a.custom||'').trim()){
+        setErr('请回答：'+question.title)
+        return
+      }
+    }
+    setBusy(true);setErr('')
+    try{
+      const payload=questions.map(question=>{
+        const a=one(question.id)
+        return {id:question.id,selected:a.selected,custom:a.custom||''}
+      })
+      const r=await postJSON(API+'/ask/answer',{id:ask.id,answers:payload})
+      if(!r||!r.ok)throw Error((r&&r.error)||'提交失败')
+      if(toast)toast('已回复')
+      if(onDone)onDone(ask.id)
+    }catch(e){setErr(e.message||'提交失败')}finally{setBusy(false)}
+  }
+  return h('div',{className:'ws-askMask',role:'presentation'},
+    h('form',{className:'ws-askModal',role:'dialog','aria-modal':'true','aria-label':'询问',onSubmit:submit},
+      h('div',{className:'ws-askHead'},lineIcon('conversation',18),h('strong',null,'询问')),
+      h('div',{className:'ws-askBody'},questions.map(question=>{
+        const a=one(question.id)
+        return h('section',{key:question.id,className:'ws-askQ'},
+          h('div',{className:'ws-askTitle'},
+            h('span',null,question.title),
+            question.multi?h('em',{className:'ws-askBadge'},'多选'):null),
+          question.detail?h('p',{className:'ws-askDetail'},question.detail):null,
+          (question.options||[]).length?h('div',{className:'ws-askOpts',role:question.multi?'group':'radiogroup','aria-label':question.title},
+            question.options.map(opt=>{
+              const on=a.selected.includes(opt.value)
+              return h('button',{
+                key:opt.value,type:'button',role:question.multi?'checkbox':'radio','aria-checked':on?'true':'false',
+                className:'ws-askOpt'+(on?' is-on':''),onClick:()=>toggle(question,opt.value),
+              },
+                h('span',{className:'ws-askTick','aria-hidden':'true'},on?'✓':''),
+                h('span',{className:'ws-askOptLabel'},opt.label))
+            })):null,
+          question.allowCustom!==false?h('input',{
+            className:'ws-askInput',type:'text','aria-label':question.title+' 自定义回复',placeholder:'自定义回复',
+            maxLength:2000,value:a.custom||'',onChange:e=>setCustom(question,e.target.value),
+          }):null)
+      })),
+      err?h('div',{className:'ws-askErr',role:'alert'},err):null,
+      h('div',{className:'ws-askFoot'},
+        h('button',{type:'submit',className:'ws-askSubmit',disabled:busy},busy?'提交中…':'确认'))))
 }
 
 function AssignmentCard({job,onOpen,onStop,onAmend,onResume}){
