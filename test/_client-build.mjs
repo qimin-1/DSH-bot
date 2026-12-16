@@ -1,22 +1,16 @@
 /**
  * Which browser half a source-marker test reads.
  *
- * Two UI builds exist. `lib/client.js` is deployed; on the operator's host that
- * is the `teamkit-redesign` build (a wholesale visual redesign). The product
- * build this repo's UI tests describe is kept beside it as
- * `lib/client.product.js` on such a host, so those tests read the file that
- * actually holds the build they assert instead of silently skipping.
+ * `package.json` exports only `./client` -> `lib/client.js`. Tests must assert
+ * that deployed artifact; a sidecar build left beside it must not make green
+ * tests pass without covering the code the host actually loads.
  */
 import fs from 'node:fs'
 
 const here = new URL('../lib/', import.meta.url)
 
-/** The product (repo) browser build: the sidecar on a redesign host, else client.js. */
+/** The browser build exported by the package. */
 export function productClientPath() {
-  const sidecar = new URL('client.product.js', here)
-  try {
-    if (fs.statSync(sidecar).size > 0) return sidecar
-  } catch { /* not a redesign host */ }
   return new URL('client.js', here)
 }
 

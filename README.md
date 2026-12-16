@@ -1004,7 +1004,11 @@ plugin input guard, not a peer-derived product limit.
   leaves its memory file on disk for audit.
 - Duplicating a room copies bots, instructions, routines, playbooks and selected facts,
   but not pins, live child/session ids or transcripts. Duplicating a member copies
-  persona and run settings but starts with a fresh child and zero context usage.
+  persona and run settings but starts with a fresh child, zero context usage, no
+  inherited token-usage totals and no artifact history attributed to the copy.
+  Re-importing a template refreshes the plan but keeps each surviving bot's cumulative
+  usage and artifact history. Artifact history is keyed by workspace root and relative
+  path, so changing workspaces does not overwrite an older same-named deliverable.
 - The context sparkline uses the current event window (last 12 `context-reset` rows),
   so it is a recent trend, not an all-time history chart. The render boundary catches
   render errors only; event-handler and async failures are handled by the connection

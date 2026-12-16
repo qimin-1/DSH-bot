@@ -537,7 +537,168 @@ test('panel bundle exposes ask-user popup, data panels, mobile labels and compac
   assert.match(client, /className: 'tk2-usageHead'/)
   assert.match(client, /className: 'tk2-artDir'/)
   assert.match(client, /'数据'/)
+  assert.match(client, /onOpen\(group\.room, group\.botName, a\.path, a\.root \|\| group\.root \|\| ''\)/)
+  assert.match(client, /\&root=' \+ encodeURIComponent\(root\)/)
+  assert.match(client, /initialRoot: artifact\.root \|\| ''/)
   assert.match(client, /ws-labelShort/)
   assert.match(client, /\.ws \.ws-choice\{position:relative;display:inline-flex;align-items:center;color:var\(--tone\);height:26px/)
   assert.match(client, /@container\(max-width:560px\)\{[\s\S]*?\.ws-askInput\{height:38px/)
+})
+
+test('usage and artifact history survive re-import but are not cloned onto duplicate bots or rooms', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-audit-ownership-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const store = new RoomStore({ dataDir: dir })
+  const room = store.upsert({
+    name: 'budget', bots: [{ name: 'chief', persona: 'Lead persona long enough' }, { name: 'writer', persona: 'Write the report' }],
+  })
+  const usage = { inputTokens: 1100, outputTokens: 220, cacheReadTokens: 330, cacheWriteTokens: 40, totalTokens: 1690, calls: 2 }
+  assert.equal(store.addBotUsage(room.id, 'chief', usage).ok, true)
+  const artifact = { path: 'artifacts/report.md', root: path.join(dir, 'work'), size: 42, mtime: 1234, ext: 'md' }
+  assert.equal(store.recordBotArtifacts(room.id, 'chief', [artifact], 5000).ok, true)
+
+  const botCopy = store.duplicateBot(room.id, 'chief')
+  assert.equal(botCopy.ok, true)
+  assert.equal(botCopy.bot.usage.totalTokens, 0)
+  assert.equal(botCopy.bot.usage.calls, 0)
+  assert.deepEqual(botCopy.bot.artifacts, [])
+  const roomCopy = store.duplicateRoom(room.id)
+  assert.equal(roomCopy.ok, true)
+  assert.equal(roomCopy.room.bots[0].usage.totalTokens, 0)
+  assert.deepEqual(roomCopy.room.bots[0].artifacts, [])
+
+  const source = store.byName('budget').bots.find((b) => b.name === 'chief')
+  assert.equal(source.usage.totalTokens, 1690)
+  assert.equal(source.usage.calls, 2)
+  assert.equal(source.artifacts.length, 1)
+  assert.equal(source.artifacts[0].path, 'artifacts/report.md')
+
+  // Re-importing the same template is a structural refresh, not a reset of the
+  // bot's accounting or of the history of files it produced.
+  store.upsert({
+    name: 'budget', bots: [{ name: 'chief', persona: 'Lead persona refreshed' }, { name: 'writer', persona: 'Write the report' }],
+  })
+  const reloaded = new RoomStore({ dataDir: dir })
+  const after = reloaded.byName('budget').bots.find((b) => b.name === 'chief')
+  assert.equal(after.usage.totalTokens, 1690)
+  assert.equal(after.usage.inputTokens, 1100)
+  assert.equal(after.usage.cacheReadTokens, 330)
+  assert.equal(after.usage.calls, 2)
+  assert.equal(after.artifacts.length, 1)
+  assert.equal(after.artifacts[0].root, artifact.root)
+  assert.equal(after.artifacts[0].updatedAt, 5000)
+})
+
+test('artifacts keep the same relative path from different roots', () => {
+  const rootA = path.resolve(os.tmpdir(), 'tk-art-root-a')
+  const rootB = path.resolve(os.tmpdir(), 'tk-art-root-b')
+  const first = mergeArtifactRecords([], [{ path: 'report.md', root: rootA, size: 10, mtime: 100 }], 1000)
+  const second = mergeArtifactRecords(first.artifacts, [{ path: 'report.md', root: rootB, size: 20, mtime: 200 }], 2000)
+  assert.equal(second.changed, 1)
+  assert.equal(second.artifacts.length, 2)
+  assert.deepEqual(second.artifacts.map((a) => [a.path, a.root, a.updatedAt]), [
+    ['report.md', rootB, 2000], ['report.md', rootA, 1000],
+  ])
+  // A real change in the same root still updates that record instead of
+  // adding a third one.
+  const third = mergeArtifactRecords(second.artifacts, [{ path: 'report.md', root: rootB, size: 21, mtime: 201 }], 3000)
+  assert.equal(third.artifacts.length, 2)
+  assert.equal(third.artifacts[0].root, rootB)
+  assert.equal(third.artifacts[0].size, 21)
+  assert.equal(third.artifacts[0].firstAt, 2000)
+})
+
+test('same-name artifacts from two workspaces stay separately openable by recorded root', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-audit-art-root-'))
+  const next = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-audit-art-next-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => fs.rmSync(next, { recursive: true, force: true }))
+  let call = 0
+  const h = host(dir, {
+    onActivation: async ({ spec, childId, fire }) => {
+      call += 1
+      fs.mkdirSync(spec.cwd, { recursive: true })
+      fs.writeFileSync(path.join(spec.cwd, 'report.md'), '# version ' + call)
+      fire('session/event', { id: childId }, { type: 'turn/start', data: {} })
+      fire('session/event', { id: childId }, {
+        type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '写好了' }] } },
+      })
+      fire('agent/turn-stopping', { agent: { session: { id: childId } } })
+      fire('session/event', { id: childId }, { type: 'turn/end', data: {} })
+      return { text: '写好了' }
+    },
+  })
+  assert.equal((await h.request('import', { template: JSON.stringify({ name: 'ops', bots: [{ name: 'chief', persona: 'Lead persona long enough' }] }) })).ok, true)
+  const first = await h.request('send', { room: 'ops', message: '写第一版' })
+  assert.equal(first.ok, true, JSON.stringify(first))
+  const shared = path.join(dir, 'shared')
+  assert.equal((await h.request('workspace', { action: 'select', path: next })).ok, true)
+  const secondSend = await h.request('send', { room: 'ops', message: '写第二版' })
+  assert.equal(secondSend.ok, true, JSON.stringify(secondSend))
+  const rooms = await h.get('rooms')
+  const role = rooms.rooms.find((r) => r.name === 'ops').bots.find((b) => b.name === 'chief')
+  assert.equal(role.artifacts.filter((a) => a.path === 'report.md').length, 2)
+  assert.deepEqual(role.artifacts.filter((a) => a.path === 'report.md').map((a) => a.root).sort(), [shared, next].sort())
+  const url = (root) => 'workspace/file?room=ops&path=report.md&bot=chief&root=' + encodeURIComponent(root)
+  const old = await h.get(url(shared))
+  assert.equal(old.ok, true, JSON.stringify(old))
+  assert.match(old.text, /version 1/)
+  assert.equal(old.root, shared)
+  const fresh = await h.get(url(next))
+  assert.equal(fresh.ok, true, JSON.stringify(fresh))
+  assert.match(fresh.text, /version 2/)
+  assert.equal(fresh.root, next)
+  // A directory that is not one of this bot's recorded roots cannot be named
+  // by the request, even when it is inside the authorized project tree.
+  const denied = await h.get(url(dir))
+  assert.equal(denied.ok, false)
+  assert.equal(denied.status, 404)
+  const noBot = await h.get('workspace/file?room=ops&path=report.md&root=' + encodeURIComponent(shared))
+  assert.equal(noBot.ok, false)
+  assert.equal(noBot.status, 400)
+})
+
+test('supervisor ask-user schema accepts string options as documented and normalized', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-audit-ask-schema-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const h = host(dir, { config: { askTimeoutMs: 1800000 } })
+  const tool = h.tools.get('supervisor')
+  assert.equal(tool.timeoutMs, 1830000, 'the outer tool deadline must outlast a configured long ask')
+  const schema = tool.parameters.properties.questions.items.properties.options.items
+  assert.ok(Array.isArray(schema.oneOf), 'DSH supports a oneOf union here')
+  assert.deepEqual(schema.oneOf.map((branch) => branch.type).sort(), ['object', 'string'])
+  // The normalizer behind the tool accepts both forms promised by that schema.
+  const parsed = normalizeAskQuestions([{ title: '范围', options: ['全部', { label: '部分', value: 'part' }] }])
+  assert.equal(parsed.ok, true)
+  assert.deepEqual(parsed.questions[0].options, [{ label: '全部', value: '全部' }, { label: '部分', value: 'part' }])
+})
+
+test('workspace validation canonicalizes links so hidden and forbidden targets cannot be proposed', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-audit-link-home-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const secret = path.join(home, '.ssh')
+  const internal = path.join(home, 'host-data')
+  const project = path.join(home, 'Desktop', 'project')
+  fs.mkdirSync(secret, { recursive: true })
+  fs.mkdirSync(internal, { recursive: true })
+  fs.mkdirSync(project, { recursive: true })
+  const secretLink = path.join(home, 'alias-secret')
+  const internalLink = path.join(home, 'alias-internal')
+  const type = process.platform === 'win32' ? 'junction' : 'dir'
+  fs.symlinkSync(secret, secretLink, type)
+  fs.symlinkSync(internal, internalLink, type)
+  const hidden = validateWorkspaceArea(secretLink, { home, platform: process.platform })
+  assert.equal(hidden.ok, false)
+  assert.match(hidden.error, /隐藏/)
+  const denied = validateWorkspaceArea(internalLink, { home, platform: process.platform, forbidden: [internal] })
+  assert.equal(denied.ok, false)
+  assert.match(denied.error, /宿主数据/)
+  const allowed = validateWorkspaceArea(project, { home, platform: process.platform })
+  assert.equal(allowed.ok, true)
+  assert.equal(allowed.path, fs.realpathSync.native ? fs.realpathSync.native(project) : fs.realpathSync(project))
+  if (process.platform === 'win32') {
+    const lower = validateWorkspaceArea(project.toLowerCase(), { home, platform: 'win32' })
+    assert.equal(lower.ok, true, JSON.stringify(lower))
+    assert.equal(lower.path.toLowerCase(), allowed.path.toLowerCase())
+  }
 })
