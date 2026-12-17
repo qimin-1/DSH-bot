@@ -122,6 +122,10 @@ async function onPrompt(message) {
     finish('ACP-SLOW-DONE')
     return
   }
+  if (text.includes('CWD')) {
+    reply('CWD:' + process.cwd())
+    return
+  }
   if (text.includes('ENV')) {
     const inherited = process.env.TEST_ACP_SECRET ? 'yes' : 'no'
     const provider = process.env.OPENAI_API_KEY ? 'yes' : 'no'

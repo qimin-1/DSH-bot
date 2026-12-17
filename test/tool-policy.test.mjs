@@ -54,10 +54,10 @@ test('supervisor is a pinned room row with guarded cross-room polling', () => {
   assert.doesNotMatch(client, /function SuperPanel\(/)
   assert.doesNotMatch(client, /className: 'tk-superRoot'/)
   assert.match(client, /function SuperOverview\(/)
-  assert.match(client, /className: 'tk-roomTab' \+ \(r\.super === true \? ' tk-roomTabSuper' : ''\)/)
+  assert.match(client, /className: 'tk-roomTab' \+ \(isSuper \? ' tk-roomTabSuper' : ''\)/)
   assert.match(client, /const pinned = list\.filter\(\(r\) => r\.super === true\)/)
   assert.match(client, /getJSON\(API \+ '\/rooms\?includeSuper=1'\)/)
-  assert.match(client, /\? h\(SuperOverview, \{ room, labelOf, now: nowTs, onSelect:/)
+  assert.match(client, /h\(SuperOverview, \{[\s\S]{0,200}?onSelect:/)
   // A late poll cannot overwrite a newer room/event snapshot.
   assert.match(client, /ticket !== seq\.current/)
   // The reserved row has no overlay shell left, only the inline overview.

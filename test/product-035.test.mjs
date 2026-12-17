@@ -37,12 +37,12 @@ test('0.37 workbench header uses real room and work state', () => {
   // in-transcript work card, so the header is the only live surface.
   assert.doesNotMatch(client, /function DeckHero\(/)
   assert.match(client, /activeBots\.has\(b\.name\)/)
-  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
+  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 在跑'/)
   assert.match(client, /workMeta && workMeta\.queue > 0/)
   assert.doesNotMatch(client, /function WorkCard\(/)
   assert.doesNotMatch(client, /h\(WorkCard,/)
-  assert.match(client, /onClick: \(\) => openBotSheet\(b\)/)
-  assert.match(client, /onClick: \(\) => setTab\('tasks'\)/)
+  assert.match(client, /openBotSheet\(room\.bots\.find\(b=>b\.name===name\)\)/)
+  assert.match(client, /setTab\('tasks'\)/)
 })
 
 test('0.35 keeps its motion implementations and reduced-motion coverage', () => {
@@ -56,7 +56,7 @@ test('0.35 keeps its motion implementations and reduced-motion coverage', () => 
     'tk5-taskBurst', 'tk5-reconnect',
   ]
   for (const name of effects) assert.ok(client.includes('@keyframes ' + name), 'missing keyframes: ' + name)
-  const reduce = client.slice(client.lastIndexOf('@media (prefers-reduced-motion:reduce)'))
+  const reduce = Array.from(client.matchAll(/prefers-reduced-motion[^{]*\{/g), (m) => client.slice(m.index, m.index + 2600)).join('\n')
   for (const selector of [
     '.tk5-deck', '.tk5-deckMesh i', '.tk5-liveBeacon', '.tk5-orbitRing', '.tk5-orbitCoreGlow',
     '.tk5-orbitNode.is-live>span', '.tk5-currentWork::after', '.tk5-miniWave i', '.tk-msg',
@@ -72,7 +72,7 @@ test('0.35 focus mode is a persistent, keyboard-accessible view', () => {
   assert.match(client, /localStorage\.setItem\('teamkit:zenMode', next \? '1' : '0'\)/)
   assert.match(client, /zenMode \? ' tk5-zen' : ''/)
   assert.match(client, /e\.shiftKey && e\.key\.toLowerCase\(\) === 'j'/)
-  assert.match(client, /className: 'tk2-toolBtn tk5-focusBtn'/)
+  assert.match(client, /toolEntry\(zenMode\?'退出专注模式':'专注模式','conversation',toggleZenMode\)/)
   assert.match(client, /\.tk5-zen \.tk-context,.tk5-zen \.tk-members/)
 })
 

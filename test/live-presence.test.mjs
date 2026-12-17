@@ -32,8 +32,8 @@ test('0.41.4 shows target members immediately and only streams real work fields'
   // Global targets are known before the HTTP request; a route placeholder is
   // replaced by the response's real target list without resetting the send id.
   assert.match(client, /const initialTargets = global/)
-  assert.match(client, /\(room\.bots \|\| \[\]\)\.map\(\(b\) => String\(b\.name \|\| ''\)\)\.filter\(Boolean\)/)
-  assert.match(client, /setPending\(\(cur\) => \(cur \? \{ \.\.\.cur, bot: r\.bot, targets: resolved \} : cur\)\)/)
+  assert.ok(client.includes('(room.bots || []).filter(b=>!review||b.name!==room.lead).map((b) => String(b.name || \'\')).filter(Boolean)'))
+  assert.match(client, /setPending\(\(cur\) => \(cur \? \{ \.\.\.cur, bot: r\.bot, targets: resolved,threadId:r\.threadId \} : cur\)\)/)
   // The placeholder row has the same avatar/name anatomy as a real reply.
   assert.match(client, /function LiveBotPresence\(\{ name, bot, row, stage, since \}\)/)
   assert.match(client, /className: 'tk-msg tk-msgBot tk-liveBot', 'data-live-bot': bot/)
@@ -41,9 +41,9 @@ test('0.41.4 shows target members immediately and only streams real work fields'
   assert.match(client, /h\('span', \{ className: 'tk-msgAvatar', style: avatarStyle\(bot\)/)
   // Thought cloud and toolbench are driven by actual row fields, never a list
   // of fabricated status sentences.
-  assert.match(client, /const text = row \? \(row\.thought \|\| row\.preview \|\| ''\) : ''/)
-  assert.match(client, /isTool \? h\(ToolScene, \{ label: row && row\.currentLabel \}\)/)
-  assert.match(client, /h\(ThoughtCloud, \{ text, active: !isTool \}\)/)
+  assert.match(client, /const text = row && row\.stage !== 'reply' \? \(row\.thought \|\| row\.preview \|\| ''\) : ''/)
+  assert.match(client, /isTool\|\|toolHold\?h\(ToolScene,\{label:row\?\.currentLabel\|\|lastStepLabel\}\)/)
+  assert.match(client, /h\(ThoughtCloud,\{text,active:true\}\)/)
   assert.match(client, /function LiveText/)
   assert.match(client, /if \(box\) box\.scrollTop = box\.scrollHeight/)
   assert.doesNotMatch(client, /正在挑选最合适的成员|正在准备上下文与历史|工具调用中，步骤会实时出现/)

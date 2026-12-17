@@ -90,7 +90,7 @@ test('the panel exposes resume and no live-work surface of its own', () => {
   assert.doesNotMatch(client, /tk-workTheater|createPortal|setTheater/)
   assert.doesNotMatch(client, /function WorkCard\(/)
   assert.doesNotMatch(client, /tk4-live\b|tk4-phases|tk4-timeline|tk4-expand/)
-  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
+  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 在跑'/)
   assert.match(client, /turnTimeoutMs = Number\(status && status\.runDefaults && status\.runDefaults\.sendTimeoutMs\)/)
 })
 

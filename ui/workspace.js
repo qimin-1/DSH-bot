@@ -176,7 +176,7 @@ function ExecutionChoice({room,disabled,onChange}){
     ],
   })
 }
-function WorkspaceChoice({disabled}){
+function WorkspaceChoice({disabled,rev}){
   const [current,setCurrent]=useState('')
   const [options,setOptions]=useState([])
   const [open,setOpen]=useState(false)
@@ -193,7 +193,7 @@ function WorkspaceChoice({disabled}){
       setOptions(Array.isArray(r.options)?r.options:[])
     }catch{/* the menu still opens with the new-folder action */}
   },[])
-  useEffect(()=>{load()},[load])
+  useEffect(()=>{load()},[load,rev])
   useEffect(()=>{
     if(!open)return undefined
     const away=e=>{if(rootRef.current&&!rootRef.current.contains(e.target))setOpen(false)}
@@ -264,7 +264,38 @@ function AskUserModal({ask,onDone,toast}){
   const [answers,setAnswers]=useState({})
   const [err,setErr]=useState('')
   const [busy,setBusy]=useState(false)
+  const dialogRef=useRef(null)
   useEffect(()=>{setAnswers({});setErr('');setBusy(false)},[ask.id])
+  // The modal can appear while the operator is typing behind it: move focus
+  // inside, trap Tab, and return focus when it closes.
+  useEffect(()=>{
+    const el=dialogRef.current
+    const previous=document.activeElement
+    if(!el)return undefined
+    const focusables=()=>Array.from(el.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[href]'))
+      .filter(x=>x.getClientRects().length)
+    const first=focusables()[0]
+    if(first)first.focus()
+    const onKey=e=>{
+      if(e.key!=='Tab')return
+      const all=focusables()
+      if(!all.length)return
+      const firstEl=all[0],lastEl=all[all.length-1]
+      if(!el.contains(document.activeElement)){
+        e.preventDefault();e.stopPropagation();firstEl.focus();return
+      }
+      if(e.shiftKey&&document.activeElement===firstEl){
+        e.preventDefault();e.stopPropagation();lastEl.focus()
+      }else if(!e.shiftKey&&document.activeElement===lastEl){
+        e.preventDefault();e.stopPropagation();firstEl.focus()
+      }
+    }
+    document.addEventListener('keydown',onKey,true)
+    return ()=>{
+      document.removeEventListener('keydown',onKey,true)
+      try{if(previous&&previous.isConnected&&typeof previous.focus==='function')previous.focus()}catch{}
+    }
+  },[ask.id])
   const questions=Array.isArray(ask.questions)?ask.questions:[]
   const one=id=>answers[id]||{selected:[],custom:''}
   const toggle=(question,value)=>{
@@ -305,7 +336,7 @@ function AskUserModal({ask,onDone,toast}){
     }catch(e){setErr(e.message||'提交失败')}finally{setBusy(false)}
   }
   return h('div',{className:'ws-askMask',role:'presentation'},
-    h('form',{className:'ws-askModal',role:'dialog','aria-modal':'true','aria-label':'询问',onSubmit:submit},
+    h('form',{ref:dialogRef,className:'ws-askModal',role:'dialog','aria-modal':'true','aria-label':'询问',onSubmit:submit},
       h('div',{className:'ws-askHead'},lineIcon('conversation',18),h('strong',null,'询问')),
       h('div',{className:'ws-askBody'},questions.map(question=>{
         const a=one(question.id)
@@ -331,6 +362,16 @@ function AskUserModal({ask,onDone,toast}){
       })),
       err?h('div',{className:'ws-askErr',role:'alert'},err):null,
       h('div',{className:'ws-askFoot'},
+        h('button',{type:'button',className:'ws-askCancel',disabled:busy,onClick:async()=>{
+          if(busy)return
+          setBusy(true);setErr('')
+          try{
+            const r=await postJSON(API+'/ask/answer',{id:ask.id,cancel:true})
+            if(!r||!r.ok)throw Error((r&&r.error)||'取消失败')
+            if(toast)toast('已取消')
+            if(onDone)onDone(ask.id)
+          }catch(e){setErr(e.message||'取消失败')}finally{setBusy(false)}
+        }},'取消'),
         h('button',{type:'submit',className:'ws-askSubmit',disabled:busy},busy?'提交中…':'确认'))))
 }
 

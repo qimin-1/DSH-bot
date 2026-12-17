@@ -204,7 +204,7 @@ test('panel wiring: supervisor as a room row, isolated notes view and real token
   // exit path and no dedicated send route.
   assert.match(client, /const superRoom = room && room\.super === true/)
   assert.match(client, /API \+ '\/superbot'/)
-  assert.match(client, /className: 'tk-roomTab' \+ \(r\.super === true \? ' tk-roomTabSuper' : ''\)/)
+  assert.match(client, /className: 'tk-roomTab' \+ \(isSuper \? ' tk-roomTabSuper' : ''\)/)
   assert.match(client, /'独立记忆'/)
   assert.match(client, /'工作单'/)
   assert.match(client, /workOrders\.open/)
@@ -220,7 +220,7 @@ test('panel wiring: supervisor as a room row, isolated notes view and real token
   assert.doesNotMatch(client, /tk-superRoomBar/)
   assert.doesNotMatch(client, /全局唯一|全局协调 ·/)
   // The global composer target is labelled 全局, nothing longer.
-  assert.match(client, /icon\('users'\), h\('span', null, '全局'\)\)/)
+  assert.match(client, /icon\('users'\), h\('span', null, '全局'\)/)
   assert.doesNotMatch(client, /全局发送|全局（全员回复）/)
   // Context rows show real tokens, not a rounded 0% for a 1M window.
   assert.match(client, /title: p \+ '% · ' \+ fmtTokens\(b\.contextUsed\)/)

@@ -135,7 +135,7 @@ test('the panel renders a local link as an artifact pill, not a file:// link', (
   assert.match(client, /onOpenArtifact|artifactOpener/)
   // A web link keeps the old behaviour.
   assert.match(client, /className: 'tk-link'/)
-  assert.match(client, /setArtifact\(\{ path: String\(p \|\| ''\) \}\)/)
+  assert.match(client, /setArtifact\(\{path:String\(p\|\|''\),owner,bot:String\(botName\|\|''\)\}\)/)
   // The sheet previews HTML inside a sandbox, never same-origin.
   assert.match(client, /sandbox: 'allow-scripts'/)
 })

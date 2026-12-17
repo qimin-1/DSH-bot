@@ -16,10 +16,11 @@ test('0.37 is a three column workbench: rail, chat, diagnostics', () => {
   assert.match(frame, /\.tk-feed\{grid-template-columns:minmax\(0,1fr\) var\(--tk7-side-w\)/)
 })
 
-test('0.37 header renders the status cluster exactly once', () => {
-  // 0.36 and earlier printed the same three badges twice in one header.
-  const hits = client.match(/className: 'tk2-statusCluster'/g) || []
-  assert.equal(hits.length, 1, 'one status cluster in the header')
+test('0.37 header renders the room header and view tabs once', () => {
+  // The older duplicate status cluster is gone; the header keeps one tablist.
+  assert.doesNotMatch(client, /className: 'tk2-statusCluster'/)
+  assert.equal((client.match(/className: 'tk-seg tk-topViews'/g) || []).length, 1)
+  assert.match(client, /role: 'tablist', 'aria-label': '房间视图'/)
 })
 
 test('0.37 hero deck is gone from the tree and from the source', () => {
@@ -33,7 +34,7 @@ test('0.37 hero deck is gone from the tree and from the source', () => {
 
 test('0.37 rail owns room search, creation and the global actions', () => {
   const rail = client.slice(client.indexOf("className: 'tk-rail'"), client.indexOf("className: 'tk-main'"))
-  assert.match(rail, /placeholder: '筛选房间'/)
+  assert.match(rail, /placeholder: '搜索会话或成员'/)
   assert.match(rail, /'aria-label': '创建房间'/)
   assert.match(rail, /onClick: \(\) => setSearchAllOpen\(true\)/)
   assert.match(rail, /onClick: \(\) => setPalette\(true\)/)
@@ -42,8 +43,8 @@ test('0.37 rail owns room search, creation and the global actions', () => {
 })
 
 test('0.37 phones fall back to the drawer, not to a shrunken rail', () => {
-  assert.match(client, /className: 'tk-iconBtn tk-railOpen'/)
-  assert.match(client, /onClick: \(\) => setRoomDrawer\(true\)/)
+  assert.match(client, /className:\s*'tk-iconBtn tk-railOpen'/)
+  assert.match(client, /onClick:\s*\(\)\s*=>\s*setRoomDrawer\(true\)/)
   assert.match(frame, /@media \(max-width:730px\)\{\s*\.tk-rail\{display:none\}/)
   assert.match(client, /id: 'tkRoomDrawer'/)
 })
@@ -54,10 +55,11 @@ test('0.37 the view switch moved into the header, once per view', () => {
   assert.match(top, /setTab\('feed'\)/)
   assert.match(top, /setTab\('tasks'\)/)
   assert.match(top, /setTab\('overview'\)/)
-  // Focus, diagnostics and settings each keep a single header control.
-  assert.match(top, /'aria-label': zenMode \? '退出专注模式' : '专注模式'/)
-  assert.match(top, /'aria-label': contextOpen \? '收起房间概览' : '展开房间概览'/)
-  assert.match(top, /'aria-label': '房间设置'/)
+  // Focus, diagnostics and settings live in the single 更多 menu.
+  assert.match(top, /className:\s*'air-ic air-more'/)
+  assert.match(client, /toolEntry\(zenMode\?'退出专注模式':'专注模式','conversation',toggleZenMode\)/)
+  assert.match(client, /toolEntry\('房间设置','compose',openRoomSettings\)/)
+  assert.match(client, /ws-rail-toggle/)
 })
 
 test('0.37 keeps the transcript on semantic tokens in both themes', () => {
@@ -120,20 +122,16 @@ test('0.37.5 phone composer: one scrollable row, search beside the tabs', () => 
   const layer = frame.slice(frame.indexOf('0.37.5 phone pass'))
   assert.match(layer, /\.tk2-composerTop\{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none\}/)
   assert.match(layer, /\.tk-convoBar\{display:none\}/)
-  assert.match(client, /className: 'tk2-toolBtn tk-searchAllTop', title: '全库搜索', 'aria-label': '全库搜索'/)
-  const teamIdx = client.indexOf("icon('users'), '团队')")
-  const btnIdx = client.indexOf("className: 'tk2-toolBtn tk-searchAllTop'")
-  const actionsIdx = client.indexOf("h('div', { className: 'tk-topActions' }")
-  assert.ok(teamIdx > 0 && btnIdx > teamIdx && btnIdx < actionsIdx,
-    '全库搜索 sits inside the view switcher, right after 团队')
+  assert.match(client, /'aria-label': '全库搜索'/)
+  assert.match(client, /toolEntry\('全库搜索','find',\(\)=>setSearchAllOpen\(true\)\)/)
 })
 
 test('0.37.6 quick actions sit above the input card', () => {
-  const topIdx = client.indexOf("className: 'tk2-composerTop'")
-  const cardIdx = client.indexOf("className: 'tk-composerCard'")
   const composerIdx = client.indexOf("h('div', { className: 'tk-composer' }")
-  assert.ok(composerIdx > 0 && topIdx > composerIdx && topIdx < cardIdx,
-    'the quick-action toolbar is a sibling before the card, not a child of it')
+  const quickIdx = client.indexOf("className:'air-dropdown air-quick'")
+  const cardIdx = client.indexOf("className: 'tk-composerCard'")
+  assert.ok(composerIdx > 0 && quickIdx > composerIdx && quickIdx < cardIdx,
+    'quick actions open above the input card')
 })
 
 test('0.37.6 phone drops the sticky date divider and shrinks the chips', () => {
@@ -143,12 +141,13 @@ test('0.37.6 phone drops the sticky date divider and shrinks the chips', () => {
   assert.match(layer, /\.tk-earlierRow button\{height:24px/)
 })
 
-test('0.37.6 room drawer opener moved next to settings', () => {
-  const actionsIdx = client.indexOf("h('div', { className: 'tk-topActions' }")
-  const railOpenIdx = client.indexOf("className: 'tk-iconBtn tk-railOpen'")
-  const settingsIdx = client.indexOf("title: '房间设置', 'aria-label': '房间设置'")
-  assert.ok(railOpenIdx > actionsIdx && settingsIdx > railOpenIdx,
-    'drawer opener is inside the header actions, immediately before settings')
+test('0.37.6 room drawer opener lives in the header', () => {
+  const topIdx = client.indexOf("h('div', { className: 'tk-top' }")
+  const railOpenIdx = client.indexOf("className:'tk-iconBtn tk-railOpen'")
+  const actionsIdx = client.indexOf("h('div',{className:'tk-topActions'}")
+  assert.ok(topIdx > 0 && railOpenIdx > topIdx && railOpenIdx < actionsIdx,
+    'drawer opener is inside the header before the actions')
+  assert.match(client, /toolEntry\('房间设置','compose',openRoomSettings\)/)
 })
 
 test('0.37.6 room title underline follows the text width', () => {

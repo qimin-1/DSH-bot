@@ -24,9 +24,9 @@ test('0.33 effects that survived 0.41.3 plus the 0.41.4 live presence', () => {
   }
   // Every effect is a state hook, not a hover-only decoration.
   assert.match(client, /className: 'tk4-boot'/)
-  assert.match(client, /liveWork \? h\('div', \{ className: 'tk4-liveRail'/)
-  assert.match(client, /h\(ThoughtCloud, \{ text, active: !isTool \}\)/)
-  assert.match(client, /h\(ToolScene, \{ label: row && row\.currentLabel \}\)/)
+  assert.match(client, /liveWork \? h\('div', \{ className:'ws-liveStrip' \},\s*h\('div', \{ className: 'tk4-liveRail'/)
+  assert.match(client, /h\(ThoughtCloud,\{text,active:true\}\)/)
+  assert.match(client, /h\(ToolScene,\{label:row\?\.currentLabel\|\|lastStepLabel\}\)/)
   assert.match(client, /className: 'tk4-wave'/)
 })
 
@@ -53,7 +53,7 @@ test('0.33 live metadata exposes queue and step durations', () => {
 
 test('0.33 client polls live work faster than idle work', () => {
   const client = productClient()
-  assert.match(client, /setInterval\(pull, liveWork \? 300 : 2400\)/)
+  assert.match(client, /setInterval\(pull, liveWork \? 950 : pending \? 1800 : 7000\)/)
   assert.match(client, /const activityWave = useMemo/)
   assert.match(client, /function fuzzyScore\(/)
   assert.match(client, /fuzzyScore\(c\.label \+ ' ' \+ c\.hint, needle\)/)

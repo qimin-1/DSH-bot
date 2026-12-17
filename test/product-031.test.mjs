@@ -43,8 +43,8 @@ test('0.31 live progress moved to the header badges after 0.41.3', () => {
   assert.doesNotMatch(client, /tk4-flowRail|tk4-ticker|tk-liveDots|tk4-expand|function WorkCard\(/)
   assert.doesNotMatch(client, /无新事件 · 仍在等待模型/)
   // What still reports live work, from the same real rows:
-  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 位在跑'/)
-  assert.match(client, /liveWork \? h\('div', \{ className: 'tk4-liveRail'/)
+  assert.match(client, /activeBots\.size \? activeBots\.size \+ ' 在跑'/)
+  assert.match(client, /liveWork \? h\('div', \{ className:'ws-liveStrip' \},\s*h\('div', \{ className: 'tk4-liveRail'/)
   assert.match(client, /WORK_STAGE\[w\.stage\]/)
 })
 

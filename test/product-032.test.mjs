@@ -16,7 +16,7 @@ test('0.32 phone room drawer still exists, reached from the top actions', () => 
   assert.match(client, /@container \(max-width:600px\)\{\s*\.tk2-roomWrap\{display:none\}/)
   assert.match(client, /'aria-label': roomsCollapsed \? '展开房间列表' : '收起房间列表'/)
   assert.match(client, /setRoomsCollapsed\(\(v\) => !v\)/)
-  assert.match(client, /const renderRoomTab = \(r\) => h\('button'/)
+  assert.match(client, /const renderRoomTab = \(r\) => \{/)
   // Overlay, drawer list, filtering and Escape all close the drawer.
   assert.match(client, /className: 'tk-roomBackdrop' \+ \(roomDrawer \? ' is-open' : ''\)/)
   assert.match(client, /id: 'tkRoomDrawer'/)

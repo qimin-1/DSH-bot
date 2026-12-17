@@ -35,7 +35,7 @@ function constOf(name) {
 }
 
 const folder = new Function('fmtElapsed', [
-  constOf('APPROVAL_KIND'), sourceOf('systemText'), sourceOf('approvalEntry'), sourceOf('conversationOf'),
+  constOf('APPROVAL_KIND'), sourceOf('reviewStates'), sourceOf('systemText'), sourceOf('approvalEntry'), sourceOf('conversationOf'),
   'return { systemText, approvalEntry, conversationOf }',
 ].join('\n'))((ms) => ms + 'ms')
 const L = (x) => String(x || '')
@@ -138,7 +138,7 @@ const stateOf = (tree) => text(walk(tree, (n) => classes(n).includes('tk-approva
 
 const card = () => runtime(
   [constOf('APPROVAL_WAIT_MS'), constOf('APPROVAL_KIND'), sourceOf('ApprovalCard')].join('\n'),
-  { avatarStyle: () => ({}), initial: (n) => String(n || '?').slice(0, 1), absTime: () => 'abs' },
+  { React: { Fragment: 'Fragment' }, avatarStyle: () => ({}), initial: (n) => String(n || '?').slice(0, 1), absTime: () => 'abs' },
 )
 const entry = (extra = {}) => ({
   type: 'approval', key: '1000:approval:ap-1', ts: 1000, id: 'ap-1', bot: 'ops-bot', who: '运维',
@@ -176,7 +176,7 @@ test('a waiting request offers the three answers and hands the chosen one back',
 })
 
 test('the host\u2019s answer to the decision decides what the card says next', async () => {
-  // Accepted: the card waits for the decision event, which turns it.
+  // Accepted: the card updates at once, without waiting for the event stream.
   {
     const rt = await card()
     let tree = rt.render(view(entry(), () => Promise.resolve(true)))
@@ -184,8 +184,8 @@ test('the host\u2019s answer to the decision decides what the card says next', a
     await flush()
     assert.ok(rt.dirty)
     tree = rt.render(view(entry(), () => Promise.resolve(true)))
-    assert.equal(stateOf(tree), '待审批')
-    assert.ok(buttons(tree).every((b) => !b.props.disabled))
+    assert.equal(stateOf(tree), '已批准')
+    assert.equal(buttons(tree).length, 0)
     assert.equal(stateOf(rt.render(view(entry({ status: 'approved', decision: 'approve' }), () => Promise.resolve(true)))), '已批准')
   }
   // Refused by the host: the request was decided elsewhere, or is gone.
@@ -197,6 +197,25 @@ test('the host\u2019s answer to the decision decides what the card says next', a
     tree = rt.render(view(entry(), answer))
     assert.equal(stateOf(tree), '已失效')
     assert.equal(buttons(tree).length, 0)
+  }
+  // A transient failure keeps the card pending and retryable, with the error.
+  {
+    const rt = await card()
+    let calls = 0
+    const answer = () => { calls += 1; return calls === 1 ? Promise.reject(new Error('网络中断')) : Promise.resolve(true) }
+    let tree = rt.render(view(entry(), answer))
+    buttons(tree)[0].props.onClick()
+    await flush()
+    tree = rt.render(view(entry(), answer))
+    assert.equal(stateOf(tree), '待审批')
+    assert.equal(buttons(tree).length, 3)
+    assert.ok(buttons(tree).every((b) => !b.props.disabled))
+    assert.match(text(tree), /网络中断/)
+    buttons(tree)[0].props.onClick()
+    await flush()
+    tree = rt.render(view(entry(), answer))
+    assert.equal(stateOf(tree), '已批准')
+    assert.equal(calls, 2)
   }
 })
 
@@ -241,7 +260,7 @@ test('the card shows what would run and where, and names its kind', async () => 
 test('the panel wires the card to the approval route and marks rooms that wait', () => {
   // The card is rendered where the request happened, not in a layer above.
   assert.match(client, /if \(m\.type === 'approval'\) \{\n\s*body\.push\(h\(ApprovalCard, \{ key: m\.key, m, now, timeText, fresh: freshKeys\.has\(m\.key\), onDecide: onApproval \}\)\)/)
-  assert.match(client, /roomKey, (?:onOpenArtifact, )?onApproval \}\) \{/)
+  assert.match(client, /roomKey,[^)]*\bonApproval\b[^)]*\}\) \{/)
   assert.match(client, /onApproval: decideApproval,/)
   // One route, the three decisions.
   assert.match(client, /const decideApproval = useCallback\(async \(id, decision\) => \{/)
