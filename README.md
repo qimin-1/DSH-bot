@@ -1,6 +1,6 @@
 # DSH-Bot (dsh-teamkit)
 
-[Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md)
+[简体中文](README.zh.md) · [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md)
 
 > Repository: `qimin-1/DSH-bot` on GitHub. The package/plugin id stays
 > `dsh-teamkit` so existing installs, room data and API routes keep working;
@@ -50,6 +50,8 @@ live answer grows in place instead of being clipped to 160 characters. Live
 work is polled every 300 ms while a member runs and the transcript every 1.5 s
 while busy, and a live row ending pulls the transcript immediately, so a
 finished reply no longer waits for the 5 s idle poll.
+
+**Release 0.52–0.63 (2026-12-14 → 12-17).** 0.52–0.53 rebuilt the conversation/sidebar UI, phone layouts and themes, and added parallel review, member status, lead summaries, routine-editor improvements and cross-room draft/attachment fixes. 0.58 adapted to DSH 0.3.0-rc.2 and added the member avatar registry, bot execution-permission presets and the supervisor plain-language report. 0.59–0.63 made bots full-permission by default with per-room/user presets, allowed dispatch to reuse existing standalone bots or rooms, added themed custom dropdowns, a global default workspace, a silent-model stall watchdog (alert → pause/checkpoint → retry), per-member usage and artifact panels, supervisor ask-user popups, structured ask cancellation, retryable approval cards, ACP permission routing into the approval center, a room task-board fallback, work-order resume, workspace-root-keyed artifact history and template re-import preservation. See `CHANGELOG.md` for the full per-version list.
 
 **Blocking questions, silent notes and cancellation (0.49.0).** A chief handling a
 supervisor work order can call `teamkit ask` when it is blocked on a decision only the
