@@ -115,9 +115,13 @@ API awkward to use.
 | `lib/index.js` | host entry: service registration, routes, tools |
 | `lib/client.js` | browser entry: the room panel |
 | `lib/store.js` | the only state writer |
+| `lib/local-tasks.js` | room-owned task board, dispatch identity, dependencies and state transitions |
+| `lib/timeline.js` | Monday-start weekly summaries over the existing event log |
+| `lib/callback-pack.js` | structured member/task/work-order/artifact callback receipts |
+| `lib/analytics.js` | event analytics and Chinese multi-term search over raw fields and labels |
 | `lib/protocol.js` | message and event shapes |
 | `bin/context-bank.mjs` | CLI over the shared bank |
-| `test/` | 84 hermetic test files |
+| `test/` | 86 hermetic test files |
 | `docs/PROMPT-PROVENANCE.md` | where each prompt came from |
 | `docs/design-references.md` | comparable products and what was borrowed |
 
