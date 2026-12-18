@@ -61,7 +61,7 @@ const rows = [
   ['P38', client, ['.tk2-delivery', 'delivery']],
   ['P39', client, ['.tk-composerCard', ':focus-within']],
   ['P40', client, ['const SLASH', 'slashMenu']],
-  ['P41', client, ['const QUICK', 'quick']],
+  ['P41', client, ['.tk2-quickChip', 'ws-starts']],
   ['P42', client, ['teamkit:draft:', 'draft']],
   ['P43', client, ['.tk2-charRing', 'tk2-shake']],
   ['P44', client, ['tk-sendRing', 'sendDone']],

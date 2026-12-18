@@ -119,9 +119,10 @@ API awkward to use.
 | `lib/timeline.js` | Monday-start weekly summaries over the existing event log |
 | `lib/callback-pack.js` | structured member/task/work-order/artifact callback receipts |
 | `lib/analytics.js` | event analytics and Chinese multi-term search over raw fields and labels |
+| `lib/usage.js` | provider usage normalization, reported-cache tracking and hit-rate accounting |
 | `lib/protocol.js` | message and event shapes |
 | `bin/context-bank.mjs` | CLI over the shared bank |
-| `test/` | 86 hermetic test files |
+| `test/` | 87 hermetic test files |
 | `docs/PROMPT-PROVENANCE.md` | where each prompt came from |
 | `docs/design-references.md` | comparable products and what was borrowed |
 

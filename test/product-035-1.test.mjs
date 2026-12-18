@@ -32,9 +32,8 @@ test('0.35.1 team page reuses the full deck and diagnostic rail', () => {
   // Cards use overflow:hidden; auto grid rows would otherwise shrink to fit the
   // rail and overlap. Content-sized rows are the regression guard.
   assert.match(client, /grid-auto-rows:max-content;align-items:start;align-content:start/)
-  // 0.37 dropped the hero deck; "梳理进展" is a composer quick action instead,
-  // so it must leave the user on the chat tab with the prompt filled in.
-  assert.match(client, /id: 'summary', label: '总结进展'/)
+  // 0.65 removed the star quick-action menu; the slash command remains.
+  assert.match(client, /id: 'summary', cmd: '\/summary'/)
 })
 
 test('package version is at least 0.35.1', () => {

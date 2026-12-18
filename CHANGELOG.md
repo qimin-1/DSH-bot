@@ -1,3 +1,9 @@
+## 0.65.0 · 2026-12-19
+
+- 用量缓存字段改为如实展示：只有上游实际提供缓存读/写统计时才计算命中率；上游未报告时显示 `—`，不再误显示为 `0%`。累计时只为已报告缓存的调用计算分母，历史非零缓存记录仍可读取。
+- 手机输入栏发送按钮修复：移除占用宽度的星星快捷按钮及其「总结进展／建议分工／建任务」弹窗，窄屏工具栏固定单行并按可用宽度收缩，发送按钮不再挤到输入卡外。
+- 门禁兼容 Android PWA 从主屏恢复时的请求标记：仅规范化同源 Origin 或无 Origin 的顶层文档启动，外站与 `null` Origin 继续拒绝。
+
 ## 0.64.0 · 2026-12-18
 
 - 派工自动同步任务板：成员间派工、总 Bot 工作单与多人派工自动创建带 `dispatchKey` 的任务，实际执行时自动认领，回复后自动完成；重复派工按身份去重，暂停/恢复沿用同一任务，失败或停止回到待认领并保留原因，不再与手工任务板脱节。
@@ -160,7 +166,7 @@ defects; the approval card now exists in the panel.
 
 ## 0.51.0 — 2026-12-12
 
-Full audit-and-remediation pass against the x79 deployment: context purity,
+Full audit-and-remediation pass against the deployment: context purity,
 per-room workspaces, real stop, approval cards, SSE, parallel fan-out, relay
 unlock, routines, multimodal input, and 135 Chinese role summaries.
 372/372 tests, 12 acceptance gates (see `DEPLOY_STATUS.md` for the live run).

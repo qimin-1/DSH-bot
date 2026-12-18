@@ -7,7 +7,7 @@ import { apply } from '../lib/index.js'
 import { RoomStore } from '../lib/store.js'
 
 /**
- * Phase 0 regressions from the x79 audit. Each test fails on the audited
+ * Phase 0 regressions from the deployment audit. Each test fails on the audited
  * source and passes only after the fix, so none of them is a tautology.
  */
 

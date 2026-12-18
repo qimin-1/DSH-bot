@@ -126,12 +126,11 @@ test('0.37.5 phone composer: one scrollable row, search beside the tabs', () => 
   assert.match(client, /toolEntry\('全库搜索','find',\(\)=>setSearchAllOpen\(true\)\)/)
 })
 
-test('0.37.6 quick actions sit above the input card', () => {
+test('0.65 removed the star quick-action menu above the input card', () => {
   const composerIdx = client.indexOf("h('div', { className: 'tk-composer' }")
-  const quickIdx = client.indexOf("className:'air-dropdown air-quick'")
   const cardIdx = client.indexOf("className: 'tk-composerCard'")
-  assert.ok(composerIdx > 0 && quickIdx > composerIdx && quickIdx < cardIdx,
-    'quick actions open above the input card')
+  assert.ok(composerIdx > 0 && cardIdx > composerIdx)
+  assert.doesNotMatch(client, /air-dropdown air-quick|air-quickBtn|const QUICK = \[/)
 })
 
 test('0.37.6 phone drops the sticky date divider and shrinks the chips', () => {

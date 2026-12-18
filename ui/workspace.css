@@ -162,7 +162,7 @@
  .ws .tk-main .tk-feedMain .tk-composer .tk2-charRing{display:none!important}
 }
 @container(max-width:355px){
- .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar :is(.tk4-micBtn,.air-quickBtn){width:30px!important}
+ .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar .tk4-micBtn{width:30px!important}
  .ws .ws-starts button{padding:8px}
  .ws .ws-starts button svg{display:none}
 }
@@ -187,7 +187,7 @@
  .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar .tk-targetBtn{max-width:min(34cqw,115px)!important;min-width:0!important}
  .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar .tk-targetBtn .tk-avatarSm{display:none!important}
  .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar .tk-targetWrap{flex:0 1 auto!important;min-width:0!important}
- .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar>.tk4-micBtn,.ws .tk-main .tk-feedMain .tk-composer .tk-composerBar>.air-quickBtn{width:32px!important;min-width:0!important;flex:0 0 32px!important}
+ .ws .tk-main .tk-feedMain .tk-composer .tk-composerBar>.tk4-micBtn{width:32px!important;min-width:0!important;flex:0 0 32px!important}
 }
 .ws .tk-main .tk-feedMain .tk-composer .tk-send{overflow:hidden!important;isolation:isolate}
 .ws .tk-main .tk-feedMain .tk-composer .tk-send::before,.ws .tk-main .tk-feedMain .tk-composer .tk-send::after,.ws .tk-send .tkx-ripple{display:none!important}
@@ -462,7 +462,10 @@
  .ws .ws-askSubmit{height:40px;font-size:14px}
 }
 @container(max-width:680px){
- .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar{flex-wrap:wrap!important;gap:5px!important}
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar{flex-wrap:nowrap!important;gap:2px!important;min-width:0}
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar .ws-choice,
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar .ws-permission,
+ .tk-root.bt.air.ws .tk-main .tk-composer .tk-composerBar .ws-workspace{flex:0 1 auto;min-width:0}
  .tk-root.bt.air.ws .tk-main .tk-composer .ws-choice{max-width:112px;min-width:0}
  .tk-root.bt.air.ws .tk-main .tk-composer .ws-choiceBtn{padding-inline:6px!important}
  .tk-root.bt.air.ws .tk-main .tk-composer .ws-workspace{max-width:74px}
