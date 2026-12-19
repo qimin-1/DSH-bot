@@ -86,10 +86,12 @@ test('work summaries expose open, verification and interrupted states without lo
   const dir = tmp()
   try {
     const store = make(dir)
+    // Three different orders. An identical one created while the first is
+    // still queued is the same request (see v66-features: idempotent create).
     const open = create(store)
-    const failed = create(store)
+    const failed = create(store, { message: '整理写入放大基线' })
     store.markFailed(failed.id, 'failed')
-    const interrupted = create(store)
+    const interrupted = create(store, { message: '整理合并延迟基线' })
     store.markRunning(interrupted.id)
     store.recover()
     const summary = store.summary()

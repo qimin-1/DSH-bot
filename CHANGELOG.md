@@ -1,3 +1,18 @@
+## 0.66.1 · 2026-12-19
+
+- 机读动作清单：只读复核者与总 Bot 的每轮提示开头带一段 `[TURN ACTION POLICY]` 结构化块，列出本轮可用工具、可查询动作与禁用项——边界在开始时声明，不再靠撞拒绝试错（采纳审阅 bot 反馈）。该块与宿主工具守卫、teamkit 动作白名单共用同一常量来源，提示口径与强制口径不会漂移；拒绝消息同步列出全部可查询动作。独立任务（isolated job）声明共享档案不可用。
+
+## 0.66.0 · 2026-12-19
+
+- 投递链修复：ACP/CLI 发送失败与失效绑定都产生可见的 send-failed 事件并携带 threadId；停止房间会取消所有链、结清在途工作单、落盘失败原因而不是丢弃队列。
+- 请求体上限：所有路由统一 16 MB 请求体上限，超限返回 413 JSON，不再因巨大正文崩溃路由。
+- 模型路由缓存失效自检：模型配置变化后 routeCache 逐项自检，未配置的提供方立即清除，不再沿用陈旧路由。
+- 共享事实防伪造：bot 的 fact-update 走审批卡（现值/改为），房间外直连拒绝；基础事实注入改为围栏包裹的系统通知，不可再伪造第二个指令块。
+- 主机事实快照（host-facts）：成员与总 Bot 可读取带缓存的主机平台、CPU/AVX2、内存、时区与工具版本快照，替代逐条试错探查。
+- 工作单与便签上限：SuperNotes 200 条、BotNotes 每轮 12 条、重复工作单 2 分钟幂等去重；审批台账满员时拒绝新请求而非无限增长。
+- 界面：周切换按本地日期计算（修 UTC+8 跳周）；编辑重发不再吞草稿；`/命令 参数` 直达执行；总 Bot 派工显示为派工而非用户消息；atlas 统一显示「总 Bot」；模型目录加载失败显示原因；markdown 引用/表格/裸相对链接修复；引用跳转只发生一次；未读只计真实对话行；产物列表截断提示；总 Bot 房间不再提供注定被拒的例程表单；换房清空成员筛选；手机端弹层钳制在视口内；用量零数据显示占位；时间标签不折行；移除全部教程性提示文案。
+- 上限加固：人设 8000 字、例程/剧本各维度上限、YAML 块标量拒绝并提示写法；discover 目录扫描按 id 去重；studio 脏数据隔离加载。
+
 ## 0.65.0 · 2026-12-19
 
 - 用量缓存字段改为如实展示：只有上游实际提供缓存读/写统计时才计算命中率；上游未报告时显示 `—`，不再误显示为 `0%`。累计时只为已报告缓存的调用计算分母，历史非零缓存记录仍可读取。
@@ -166,7 +181,7 @@ defects; the approval card now exists in the panel.
 
 ## 0.51.0 — 2026-12-12
 
-Full audit-and-remediation pass against the deployment: context purity,
+Full audit-and-remediation pass against the production deployment: context purity,
 per-room workspaces, real stop, approval cards, SSE, parallel fan-out, relay
 unlock, routines, multimodal input, and 135 Chinese role summaries.
 372/372 tests, 12 acceptance gates (see `DEPLOY_STATUS.md` for the live run).

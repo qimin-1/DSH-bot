@@ -265,7 +265,7 @@ test('client exposes the weekly timeline, richer search, task errors and callbac
   assert.match(client, /className:\s*'bt-weekbar'/)
   assert.match(client, /API\+'\/timeline\?room='/)
   assert.match(client, /className:\s*'bt-weeksummary'/)
-  assert.match(client, /setWeek\(new Date\(at\)\.toISOString\(\)\.slice\(0,10\)\)/)
+  assert.match(client, /setWeek\(d\.getFullYear\(\)\+'/)
   assert.doesNotMatch(client, /shiftWeek=direction=>setWeekData/)
   assert.match(client, /hit.kindLabel/)
   assert.match(client, /hit.botLabel \|\| hit.bot/)

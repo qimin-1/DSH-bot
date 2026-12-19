@@ -39,15 +39,15 @@ function reviewEligible(room){
 }
 function Welcome({room, onStart, teamCount}) {
   const type=room.super?'super':room.standalone?'solo':'team'
-  const hint=room.super?('同一个项目，交给原来的 Bot 接着做。任务进行中也可以随时补充要求。')
+  const hint=room.super?('同一个项目，交给原来的 Bot 接着做。')
     :room.standalone?'在这里与 '+(room.bots[0]?.label||room.title||room.name)+' 一对一交流。'
-    :room.bots.length+' 位成员在这里协作。输入 @ 可以指定成员。'
+    :room.bots.length+' 位成员在这里协作。'
   return h('section',{className:'ws-intro'},
     h(Landscape),
     h('h2',null,room.super?'今天想推进什么？':room.standalone?'从一个问题开始':'一起开始工作吧'),
     h('p',null,hint),
     h('div',{className:'ws-starts'},STARTS[type].filter(a=>!a[3]||reviewEligible(room)).map(([symbol,label,prompt,mode])=>
-      h('button',{type:'button',title:'填入草稿 · '+label,key:label,onClick:()=>onStart(prompt,mode)},lineIcon(symbol,17),label))))
+      h('button',{type:'button',key:label,onClick:()=>onStart(prompt,mode)},lineIcon(symbol,17),label))))
 }
 
 function reviewText(d,stage) {
@@ -119,9 +119,34 @@ function WorkRail({room,active,work,updated,now,tasks,select,inspect,board,log,r
 }
 
 const dispatchLabels={auto:'智能派工',chat:'仅对话'}
+/** Keep an open pop menu inside the viewport. The menus anchor to their
+ *  button; a right-anchored menu whose button sits mid-screen spilled past
+ *  the left edge on phones (x = -105 at 390px) — a width cap cannot fix
+ *  that, so measure the real box and clamp. Written monotonically (never
+ *  reset) so the ResizeObserver cannot oscillate. */
+function usePopClamp(open){
+  const popRef=useRef(null)
+  useLayoutEffect(()=>{
+    if(!open)return undefined
+    const el=popRef.current
+    if(!el)return undefined
+    const apply=()=>{
+      const r=el.getBoundingClientRect()
+      const vw=document.documentElement.clientWidth
+      const cap=r.x<8?Math.round(r.right-8):(r.x+r.width>vw-8?Math.round(vw-8-r.x):null)
+      if(cap!=null)el.style.maxWidth=Math.max(120,cap)+'px'
+    }
+    apply()
+    const ro=new ResizeObserver(apply)
+    ro.observe(el)
+    return()=>ro.disconnect()
+  },[open])
+  return popRef
+}
 function ChoiceMenu({value,options,onChange,disabled,ariaLabel,className,dataLevel,icon}){
   const [open,setOpen]=useState(false)
   const rootRef=useRef(null)
+  const popRef=usePopClamp(open)
   const current=options.find(o=>o.value===value)||options[0]
   useEffect(()=>{
     if(!open)return undefined
@@ -144,7 +169,7 @@ function ChoiceMenu({value,options,onChange,disabled,ariaLabel,className,dataLev
       current&&current.shortLabel&&current.shortLabel!==current.label
         ?h('span',{className:'ws-choiceLabel ws-labelShort'},current.shortLabel):null,
       h('span',{className:'ws-caret','aria-hidden':'true'},'⌄')),
-    open?h('div',{className:'ws-menuPop',role:'listbox','aria-label':ariaLabel},
+    open?h('div',{ref:popRef,className:'ws-menuPop',role:'listbox','aria-label':ariaLabel},
       options.map(o=>h('button',{
         key:o.value,type:'button',role:'option','aria-selected':o.value===value?'true':'false',
         className:'ws-menuOpt'+(o.value===value?' is-on':''),disabled:!!o.disabled,
@@ -185,6 +210,7 @@ function WorkspaceChoice({disabled,rev}){
   const [err,setErr]=useState('')
   const [busy,setBusy]=useState(false)
   const rootRef=useRef(null), inputRef=useRef(null)
+  const popRef=usePopClamp(open)
   const load=useCallback(async()=>{
     try{
       const r=await getJSON(API+'/workspaces')
@@ -237,7 +263,7 @@ function WorkspaceChoice({disabled,rev}){
       h('span',{className:'ws-choiceLabel ws-labelFull'},label),
       h('span',{className:'ws-choiceLabel ws-labelShort'},'目录'),
       h('span',{className:'ws-caret','aria-hidden':'true'},'⌄')),
-    open?h('div',{className:'ws-menuPop ws-workspacePop',role:'listbox','aria-label':'默认工作区'},
+    open?h('div',{ref:popRef,className:'ws-menuPop ws-workspacePop',role:'listbox','aria-label':'默认工作区'},
       options.map(o=>h('button',{
         key:o.path,type:'button',role:'option','aria-selected':o.path===current?'true':'false',
         className:'ws-menuOpt'+(o.path===current?' is-on':''),title:o.path,disabled:busy,

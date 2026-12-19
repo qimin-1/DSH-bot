@@ -119,8 +119,9 @@ test('no handler branch exists for an action the enum does not offer', async () 
     const { tools } = host(dir)
     const here = (file) => fs.readFileSync(new URL('../lib/' + file, import.meta.url), 'utf8')
     // Each tool's registration block: from its own register call to the next.
+    // A tool may be wrapped (`losslessTool(`) on its way into the registry.
     const hostSource = here('index.js')
-    const marks = [...hostSource.matchAll(/ctx\.tools\.register\(\{/g)].map((m) => m.index)
+    const marks = [...hostSource.matchAll(/ctx\.tools\.register\((?:losslessTool\()?\{/g)].map((m) => m.index)
     const blockOf = (name) => {
       const at = hostSource.indexOf("name: '" + name + "'")
       const start = marks.filter((mark) => mark < at).pop()

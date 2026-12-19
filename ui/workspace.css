@@ -306,6 +306,13 @@
 .ws .ws-menuErr{font-size:11px;line-height:1.4;color:#c74a35;padding:3px 6px}
 .ws .ws-workspace{max-width:160px}
 .ws .ws-workspacePop{min-width:220px}
+/* Narrow phones: clamp every pop menu to the panel width minus the top bar's
+   12px side padding, and let the workspace pop shrink below its 220px floor,
+   so a right-anchored menu never spills past the left edge of the screen. */
+@container(max-width:610px){
+ .ws .ws-menuPop{min-width:0;max-width:calc(100cqw - 24px)}
+ .ws .ws-workspacePop{min-width:0}
+}
 .ws .ws-busyLine{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;vertical-align:bottom}
 .ws .tk-roomTab .tk-roomTabSub .ws-busyCard{display:inline-flex;align-items:center;gap:1px;font-size:11px;font-weight:650;line-height:17px;padding:1px 7px 1px 6px;border-radius:6px;background:var(--tone);color:var(--paper);white-space:nowrap;letter-spacing:.2px}
 .ws .ws-busyDots{display:inline-flex;align-items:baseline;font-style:normal;justify-content:flex-start;overflow:visible}
@@ -422,7 +429,7 @@
 .ws .tk2-artExt{flex:none;font-size:8.5px;font-weight:700;letter-spacing:.2px;padding:1px 5px;border-radius:5px;background:var(--soft);color:var(--tone);text-transform:uppercase}
 .ws .tk2-artName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--ink)}
 .ws .tk2-artRoom{flex:none;max-width:28%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--dim)}
-.ws .tk2-artTime{flex:none;font-size:9.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ws .tk2-artTime{flex:none;font-size:9.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ws .tk2-artifactSvgWrap{display:flex;justify-content:center;align-items:flex-start;padding:8px;background:var(--wash);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
 .ws .tk2-artifactSvg{max-width:100%;height:auto;display:block}
 .ws .tk2-artifactDir{display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--wash);border:1px solid var(--line);border-radius:8px;min-width:0;font-size:11px;color:var(--dim)}

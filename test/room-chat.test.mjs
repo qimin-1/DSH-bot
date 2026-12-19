@@ -17,8 +17,11 @@ test('mentions match labels and slugs with word boundaries', () => {
   assert.deepEqual(all.names, ['sre', 'qa'])
   assert.equal(all.everyone, false)
   assert.deepEqual(parseMentions('@sre', bots).names, ['sre'])
-  // Email/local parts and longer names are not mentions.
-  assert.deepEqual(parseMentions('me@运维 /@QA @QA中文', bots).names, [])
+  // Email/local parts and glue on both sides are not mentions. A slash
+  // before the @ is a boundary, not a word character: /@QA is a real mention
+  // under the word-character rule (Chinese prose touches like 中文@QA are not).
+  assert.deepEqual(parseMentions('me@运维 @QA中文', bots).names, [])
+  assert.deepEqual(parseMentions('/@QA', bots).names, ['qa'])
   // A member owns the exact @All Hands token; it is not @all.
   const hands = parseMentions('@All Hands status', bots)
   assert.deepEqual(hands.names, ['writer'])
